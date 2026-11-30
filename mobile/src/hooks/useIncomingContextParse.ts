@@ -1,54 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
-  CONTEXT_PARSED_AT_KEY,
-  parseIncomingMessage,
-  parsedItemInsertFields,
-} from "../../../shared/ingest/parseIncomingMessage";
-import { DEFAULT_TAG_NAMES } from "../../../shared/ingest/defaultTags";
+  contextParsePatch,
+  itemNeedsContextParse,
+  resolveAllowedTagNames,
+} from "../../../shared/ingest/contextParse";
 import { isDemoMode, requireSupabase, type MindtaskerItem } from "../lib/supabase";
+import { needsVoiceTranscription } from "../lib/voice-text";
 
-const RECENT_MS = 72 * 60 * 60 * 1000;
-
-function resolveAllowedTagNames(names: string[] | null | undefined): string[] {
-  const cleaned = (names ?? []).map((name) => name.trim()).filter(Boolean);
-  return cleaned.length > 0 ? cleaned : DEFAULT_TAG_NAMES;
-}
-
-function isVoicePlaceholder(title: string, content: string): boolean {
-  const texts = [title, content].map((value) => value.trim());
-  return texts.some(
-    (value) =>
-      value === "ממתין לתמלול" ||
-      value === "מתמלל…" ||
-      value === "הודעה קולית" ||
-      value.startsWith("הודעה קולית"),
-  );
-}
-
-function itemNeedsContextParse(item: MindtaskerItem): boolean {
-  const metadata = item.metadata;
-  if (metadata && typeof metadata === "object" && CONTEXT_PARSED_AT_KEY in metadata) {
-    return false;
+function clientTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Jerusalem";
+  } catch {
+    return "Asia/Jerusalem";
   }
-  // Device voice item with explicit title + type: keep it exactly as sent.
-  if (metadata && typeof metadata === "object" && (metadata as Record<string, unknown>).voice_explicit === true) {
-    return false;
-  }
-  if (isVoicePlaceholder(item.title ?? "", item.content ?? "")) {
-    return false;
-  }
-  const text = `${item.title ?? ""}\n${item.content ?? ""}`.trim();
-  if (!text) return false;
-  const created = Date.parse(item.created_at ?? "");
-  if (Number.isFinite(created) && Date.now() - created > RECENT_MS) {
-    return false;
-  }
-  return true;
 }
 
 /**
  * Parse recent inbound items and apply context tags (WhatsApp / voice / typed).
+ * Runs once per item; skipped after metadata.context_parsed_at is set.
+ * Parses the original transcript when present, and never clears an existing due date.
  */
 export function useIncomingContextParse(
   items: MindtaskerItem[],
@@ -92,32 +63,25 @@ export function useIncomingContextParse(
     if (!enabled || !userId || isDemoMode || busyRef.current) return;
     const next = items.find(
       (item) =>
-        itemNeedsContextParse(item) &&
+        itemNeedsContextParse(item, { isPlaceholder: needsVoiceTranscription }) &&
         !failedIds.current.has(item.id) &&
         !inFlight.current.has(item.id),
     );
     if (!next) return;
 
-    const parsed = parseIncomingMessage(`${next.title}\n${next.content}`, {
+    const patch = contextParsePatch(next, {
       allowedTags: resolveAllowedTagNames(tagsRef.current),
-    })[0];
-    if (!parsed) {
+      timezone: clientTimezone(),
+    });
+    if (!patch) {
       failedIds.current.add(next.id);
       return;
-    }
-    const fields = parsedItemInsertFields(parsed, {
-      ...(typeof next.metadata === "object" && next.metadata ? next.metadata : {}),
-    });
-    const meta = next.metadata as Record<string, unknown> | null | undefined;
-    const existingTags = Array.isArray(next.tags) ? (next.tags as string[]) : [];
-    if (meta && typeof meta === "object" && meta.source === "voice" && existingTags.length > 0) {
-      fields.tags = Array.from(new Set([...existingTags, ...fields.tags]));
     }
 
     busyRef.current = true;
     inFlight.current.add(next.id);
     void onPatchRef
-      .current(next.id, fields)
+      .current(next.id, patch)
       .catch(() => {
         failedIds.current.add(next.id);
       })
