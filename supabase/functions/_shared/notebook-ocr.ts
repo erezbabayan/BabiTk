@@ -19,6 +19,7 @@ import {
   normalizeImageMime,
   sniffImageContainer,
 } from "./image-bytes.ts";
+import { correctPageOrientation, scorePageUpright } from "./image-orientation.ts";
 import { applyHebrewAsrSpellingFixes } from "./hebrew-asr-proofread.ts";
 import { resolveOcrProofreadMode, safeNormalizeOcrText } from "./ocr-text-normalize.ts";
 import { readRuntimeEnv } from "./runtime-env.ts";
@@ -111,6 +112,10 @@ export type NotebookOcrResult = {
   promptVersion?: string;
   /** "safe" = typography only (default); "llm" = old text-only LLM proofread. */
   proofreadMode?: "safe" | "llm";
+  /** Degrees clockwise the page was turned before OCR (0 = as received). */
+  orientationApplied?: number;
+  /** Why the page was not turned although the upright check was low (e.g. "ambiguous"). */
+  orientationSkipped?: string;
 };
 
 /** WhatsApp ingest historically passed this object into applyImageOcr, which reads `content`. */
@@ -368,6 +373,8 @@ export async function transcribeCaptureImage(
   attempts: string[];
   ocrMs: number;
   promptVersion: OcrPromptVersion;
+  orientationApplied: number;
+  orientationSkipped?: string;
 }> {
   const startedAt = Date.now();
   const promptVersion = activeNotebookVisionPrompt().version;
@@ -386,12 +393,29 @@ export async function transcribeCaptureImage(
   const groqModel = readRuntimeEnv("GROQ_VISION_MODEL") || GROQ_VISION_MODEL_DEFAULT;
   const errors: string[] = [];
 
+  // Step 3: turn sideways / upside-down pages upright (EXIF tag only, no decoding).
+  // OCR_AUTO_ORIENT=off disables it without a deploy. Best-effort: on any problem the original is used.
+  let ocrBytes = bytes;
+  let orientationApplied = 0;
+  let orientationSkipped: string | undefined;
+  if (geminiKey && readRuntimeEnv("OCR_AUTO_ORIENT")?.trim().toLowerCase() !== "off") {
+    const oriented = await correctPageOrientation({
+      bytes,
+      mimeType: imageMimeType,
+      score: (candidate, mime) =>
+        scorePageUpright({ bytes: candidate, mimeType: mime, apiKey: geminiKey }),
+    });
+    ocrBytes = oriented.bytes;
+    orientationApplied = oriented.applied;
+    orientationSkipped = oriented.skipped;
+  }
+
   if (geminiKey) {
     const models = geminiVisionModelOrder(readRuntimeEnv("GEMINI_VISION_MODEL"));
     for (const model of models) {
       try {
         const rawTranscription = clipOcrText(
-          await ocrWithGeminiRetrying(bytes, imageMimeType, geminiKey, model),
+          await ocrWithGeminiRetrying(ocrBytes, imageMimeType, geminiKey, model),
         );
         return {
           rawTranscription,
@@ -401,6 +425,8 @@ export async function transcribeCaptureImage(
           attempts: errors,
           ocrMs: Date.now() - startedAt,
           promptVersion,
+          orientationApplied,
+          ...(orientationSkipped ? { orientationSkipped } : {}),
         };
       } catch (error) {
         errors.push(
@@ -415,7 +441,7 @@ export async function transcribeCaptureImage(
     for (const model of models) {
       try {
         const rawTranscription = clipOcrText(
-          await ocrWithGroq(bytes, imageMimeType, groqKey, model),
+          await ocrWithGroq(ocrBytes, imageMimeType, groqKey, model),
         );
         return {
           rawTranscription,
@@ -425,6 +451,8 @@ export async function transcribeCaptureImage(
           attempts: errors,
           ocrMs: Date.now() - startedAt,
           promptVersion,
+          orientationApplied,
+          ...(orientationSkipped ? { orientationSkipped } : {}),
         };
       } catch (error) {
         errors.push(
@@ -546,6 +574,8 @@ export async function transcribeAndProofreadImage(params: {
     ocrMs: vision.ocrMs,
     promptVersion: vision.promptVersion,
     proofreadMode,
+    orientationApplied: vision.orientationApplied,
+    ...(vision.orientationSkipped ? { orientationSkipped: vision.orientationSkipped } : {}),
   };
 }
 

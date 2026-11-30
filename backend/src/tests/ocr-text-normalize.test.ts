@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
+import { buildOcrRunInfo } from "../../../supabase/functions/_shared/image-info.ts";
+import { readJpegExifOrientation } from "../../../supabase/functions/_shared/image-orientation.ts";
 import { transcribeAndProofreadImage } from "../../../supabase/functions/_shared/notebook-ocr.ts";
 import {
   resolveOcrProofreadMode,
@@ -46,7 +48,7 @@ describe("resolveOcrProofreadMode", () => {
 });
 
 describe("transcribeAndProofreadImage", () => {
-  const ENV = ["GEMINI_API_KEY", "GROQ_API_KEY", "OCR_PROOFREAD_MODE", "OCR_PROMPT_VERSION"];
+  const ENV = ["GEMINI_API_KEY", "GROQ_API_KEY", "OCR_PROOFREAD_MODE", "OCR_PROMPT_VERSION", "OCR_AUTO_ORIENT"];
   const realFetch = globalThis.fetch;
   let saved: Record<string, string | undefined> = {};
   let urls: string[] = [];
@@ -75,6 +77,7 @@ describe("transcribeAndProofreadImage", () => {
     saved = Object.fromEntries(ENV.map((key) => [key, process.env[key]]));
     for (const key of ENV) delete process.env[key];
     process.env.GEMINI_API_KEY = "test-gemini";
+    process.env.OCR_AUTO_ORIENT = "off"; // orientation has its own test below
     urls = [];
     globalThis.fetch = (async (input: string | URL | Request) => {
       urls.push(String(input));
@@ -113,5 +116,38 @@ describe("transcribeAndProofreadImage", () => {
     const result = await transcribeAndProofreadImage({ bytes: jpeg(), mimeType: "image/jpeg", caption: "  לבדיקה  " });
     assert.ok(result.rawText.endsWith("\nלבדיקה"));
     assert.ok(result.correctedText.endsWith("\nלבדיקה"));
+  });
+
+  it("turns an upside-down page upright before OCR (orientation check on) and logs it", async () => {
+    delete process.env.OCR_AUTO_ORIENT;
+    const bodies: Array<Record<string, any>> = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      bodies.push(body);
+      urls.push(String(input));
+      const isScore = JSON.stringify(body).includes("Rate from 0 to 10");
+      // score calls in order: as received (0), +90 (0), +180 (10), +270 (0)
+      const text = isScore ? ["0", "0", "10", "0"][bodies.filter((b) => JSON.stringify(b).includes("Rate from 0 to 10")).length - 1]! : "שלום";
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await transcribeAndProofreadImage({ bytes: jpeg(), mimeType: "image/jpeg" });
+    assert.equal(result.orientationApplied, 180);
+    const ocrBody = bodies.at(-1)!;
+    assert.ok(!JSON.stringify(ocrBody).includes("Rate from 0 to 10"));
+    const sent = new Uint8Array(Buffer.from(ocrBody.contents[0].parts[0].inlineData.data, "base64"));
+    assert.equal(readJpegExifOrientation(sent), 3);
+    assert.equal(buildOcrRunInfo(result, jpeg(), "image/jpeg").orientation_applied, 180);
+  });
+
+  it("leaves an upright page alone with a single extra call", async () => {
+    delete process.env.OCR_AUTO_ORIENT;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      urls.push(String(input));
+      const isScore = String(init?.body).includes("Rate from 0 to 10");
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: isScore ? "10" : "שלום" }] } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await transcribeAndProofreadImage({ bytes: jpeg(), mimeType: "image/jpeg" });
+    assert.equal(result.orientationApplied, 0);
+    assert.equal(urls.length, 2);
   });
 });

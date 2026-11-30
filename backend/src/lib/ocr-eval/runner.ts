@@ -31,6 +31,8 @@ export type EvalConfig = {
   maxSide?: number;
   /** none = raw model output; prod = old text-only LLM proofread; safe = typography only (new default). */
   proofread?: "none" | "prod" | "safe";
+  /** detect = ask a vision call which way the page is turned and rotate before OCR (step 3). */
+  orientation?: "off" | "detect";
 };
 
 /** Prompt registry. Later PRs add new versions here so every PR compares against the same baseline. */
@@ -66,6 +68,9 @@ export const PRESETS: Record<string, EvalConfig> = {
   "v2-temp1": { ...V2_CONFIG, id: "v2-temp1", temperature: 1, proofread: "none" },
   "v2-think-low": { ...V2_CONFIG, id: "v2-think-low", thinkingLevel: "low", proofread: "none" },
   "v2-flash-3.6": { ...V2_CONFIG, id: "v2-flash-3.6", model: "gemini-3.6-flash", thinkingLevel: "low", proofread: "none" },
+  // Step 3: fix sideways / upside-down pages before OCR.
+  "v2-orient": { ...V2_CONFIG, id: "v2-orient", proofread: "safe", orientation: "detect" },
+  "baseline-orient": { ...BASELINE_CONFIG, id: "baseline-orient", orientation: "detect" },
   "v2-high-res": { ...V2_CONFIG, id: "v2-high-res", mediaResolution: "high", proofread: "none" },
 };
 

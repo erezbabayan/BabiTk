@@ -124,6 +124,9 @@ export type OcrRunInfo = {
   image_width: number | null;
   image_height: number | null;
   ocr_ms: number | null;
+  /** Degrees the page was turned before OCR (step 3); 0 = as received. */
+  orientation_applied: number;
+  orientation_skipped: string | null;
 };
 
 /** The slice of a Supabase client used for the upload (keeps this file Deno/Node neutral). */
@@ -149,6 +152,8 @@ export function buildOcrRunInfo(
     proofreadMode?: string;
     ocrMs?: number;
     imageMimeType?: string;
+    orientationApplied?: number;
+    orientationSkipped?: string;
   },
   bytes: Uint8Array,
   mimeType: string,
@@ -165,6 +170,8 @@ export function buildOcrRunInfo(
     image_width: size?.width ?? null,
     image_height: size?.height ?? null,
     ocr_ms: transcribed.ocrMs ?? null,
+    orientation_applied: transcribed.orientationApplied ?? 0,
+    orientation_skipped: transcribed.orientationSkipped ?? null,
   };
 }
 

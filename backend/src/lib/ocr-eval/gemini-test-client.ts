@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 
 import { inboundHebrewProofreadPrompt } from "../../../../shared/ingest/notebookOcr.ts";
 import { textFromGeminiGenerateContent } from "../../../../supabase/functions/_shared/notebook-ocr.ts";
+import { correctPageOrientation, scorePageUpright } from "../../../../supabase/functions/_shared/image-orientation.ts";
 import { safeNormalizeOcrText } from "../../../../supabase/functions/_shared/ocr-text-normalize.ts";
 import { PROMPTS, type EvalConfig, type Transcribe } from "./runner.ts";
 
@@ -108,7 +109,22 @@ export function createGeminiTranscriber(options: {
     const promptText = PROMPTS[config.prompt];
     if (!promptText) throw new Error(`unknown_prompt:${config.prompt}`);
     const started = Date.now();
-    const original = new Uint8Array(readFileSync(imagePath));
+    let original: Uint8Array = new Uint8Array(readFileSync(imagePath));
+    if (config.orientation === "detect") {
+      await throttle();
+      const outcome = await correctPageOrientation({
+        bytes: original,
+        mimeType,
+        score: async (bytes, mime) => {
+          await throttle();
+          return scorePageUpright({ bytes, mimeType: mime, apiKey: options.apiKey, fetchImpl });
+        },
+      });
+      original = outcome.bytes;
+      console.log(
+        `  [orientation] ${imagePath.split("/").pop()}: applied=${outcome.applied} scores=${JSON.stringify(outcome.scores)}${outcome.skipped ? ` (${outcome.skipped})` : ""}`,
+      );
+    }
     const images = await preprocess(original, mimeType, config);
     const pieces: string[] = [];
     for (const image of images) {
