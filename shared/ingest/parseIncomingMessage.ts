@@ -2,8 +2,9 @@ import { correctEnglishKeyboardHebrew } from "./englishKeyboardHebrew";
 import { parseInputLocally } from "./localParse";
 import { DEFAULT_TAG_NAMES } from "./defaultTags";
 import type { ParsedItem } from "./types";
+import { CONTEXT_PARSED_AT_KEY } from "./contextParsedAt";
 
-export const CONTEXT_PARSED_AT_KEY = "context_parsed_at";
+export { CONTEXT_PARSED_AT_KEY, withContextParsedAt } from "./contextParsedAt";
 
 export interface ParseIncomingOptions {
   allowedTags?: string[];

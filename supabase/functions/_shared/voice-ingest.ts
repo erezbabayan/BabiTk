@@ -43,7 +43,7 @@ import {
   rememberWhatsAppLastItemIds,
   resolveCaptureChatId,
 } from "./whatsapp-system-question-reply.ts";
-import { parseInboundText, layoutMetadataFromParsed } from "./inbound-item.ts";
+import { parseInboundText, layoutMetadataFromParsed, withContextParsedAt } from "./inbound-item.ts";
 import { enrichInboundRows } from "./whatsapp-enrich.ts";
 import type { CaptureRow } from "./proactive-whatsapp.ts";
 import {
@@ -432,11 +432,13 @@ export async function applyVoiceTranscription(
         checklist?: Array<{ id: string; text: string; done: boolean }>;
       }
     | undefined;
+  let usedSharedParser = false;
   try {
     parsed = parseInboundText(transcribed.content, {
       sourceType: "whatsapp_voice",
       fallbackTitle: transcribed.title,
     })[0];
+    if (parsed) usedSharedParser = true;
   } catch (error) {
     console.error("voice inbound parse failed, falling back", error);
   }
@@ -467,6 +469,7 @@ export async function applyVoiceTranscription(
           source: "whatsapp_voice",
           ...layoutMetadataFromParsed(card),
           priority: card.priority ?? undefined,
+          ...(usedSharedParser ? withContextParsedAt({}) : {}),
         },
         sort_order: Date.now() + index + 1,
         last_interacted_at: new Date().toISOString(),
@@ -489,6 +492,7 @@ export async function applyVoiceTranscription(
         ...metadata,
         ...(parsed?.analysis ? { analysis: parsed.analysis } : {}),
         ...layoutMetadataFromParsed(parsed ?? {}),
+        ...(usedSharedParser ? withContextParsedAt({}) : {}),
       },
     })
     .eq("id", row.id);
@@ -1027,11 +1031,13 @@ export async function ingestRecordedAudio(
         checklist?: Array<{ id: string; text: string; done: boolean }>;
       }
     | undefined;
+  let usedSharedParser = false;
   try {
     parsed = parseInboundText(transcribed.correctedText, {
       sourceType: "whatsapp_voice",
       fallbackTitle: transcribed.title,
     })[0];
+    if (parsed) usedSharedParser = true;
   } catch (error) {
     console.error("recorded voice inbound parse failed, falling back", error);
   }
@@ -1088,6 +1094,7 @@ export async function ingestRecordedAudio(
         duration_seconds: params.durationSeconds ?? null,
         ...(parsed?.analysis ? { analysis: parsed.analysis } : {}),
         ...layoutMetadataFromParsed(parsed ?? {}),
+        ...(usedSharedParser ? withContextParsedAt({}) : {}),
       },
       sort_order: now,
       last_interacted_at: new Date(now).toISOString(),
@@ -1113,6 +1120,7 @@ export async function ingestRecordedAudio(
         metadata: {
           source: "app_voice",
           ...layoutMetadataFromParsed(card),
+          ...(usedSharedParser ? withContextParsedAt({}) : {}),
         },
         sort_order: now + index + 1,
         last_interacted_at: new Date(now).toISOString(),

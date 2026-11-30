@@ -9,3 +9,4 @@ export {
   type InboundParsedFields,
   type IngestSourceType,
 } from "../../../shared/ingest/supabaseIngestRows.ts";
+export { withContextParsedAt, CONTEXT_PARSED_AT_KEY } from "../../../shared/ingest/contextParsedAt.ts";
