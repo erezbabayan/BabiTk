@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 
-import { notebookVisionTranscriptionPrompt } from "../../../../supabase/functions/_shared/notebook-ocr.ts";
+import { NOTEBOOK_VISION_PROMPTS } from "../../../../supabase/functions/_shared/notebook-ocr.ts";
 import {
   runVariance,
   scoreAgainstGold,
@@ -34,7 +34,11 @@ export type EvalConfig = {
 
 /** Prompt registry. Later PRs add new versions here so every PR compares against the same baseline. */
 export const PROMPTS: Record<string, string> = {
-  prod: notebookVisionTranscriptionPrompt,
+  /** The pre-v2 production prompt. */
+  prod: NOTEBOOK_VISION_PROMPTS.v1,
+  v1: NOTEBOOK_VISION_PROMPTS.v1,
+  /** Hebrew-handwriting prompt (digits/dates literal, [?] instead of guessing, margin notes). */
+  v2: NOTEBOOK_VISION_PROMPTS.v2,
 };
 
 /** The pipeline as it runs in production today. */
@@ -47,10 +51,19 @@ export const BASELINE_CONFIG: EvalConfig = {
   proofread: "prod",
 };
 
+const V2_CONFIG: EvalConfig = { ...BASELINE_CONFIG, id: "v2", prompt: "v2" };
+
 export const PRESETS: Record<string, EvalConfig> = {
   baseline: BASELINE_CONFIG,
   "baseline-no-proofread": { ...BASELINE_CONFIG, id: "baseline-no-proofread", proofread: "none" },
   "flash-3.6": { ...BASELINE_CONFIG, id: "flash-3.6", model: "gemini-3.6-flash", thinkingLevel: "low" },
+  // Step 2: Hebrew-handwriting prompt. Compare against `baseline` and against each other.
+  v2: V2_CONFIG,
+  "v2-no-proofread": { ...V2_CONFIG, id: "v2-no-proofread", proofread: "none" },
+  "v2-temp1": { ...V2_CONFIG, id: "v2-temp1", temperature: 1, proofread: "none" },
+  "v2-think-low": { ...V2_CONFIG, id: "v2-think-low", thinkingLevel: "low", proofread: "none" },
+  "v2-flash-3.6": { ...V2_CONFIG, id: "v2-flash-3.6", model: "gemini-3.6-flash", thinkingLevel: "low", proofread: "none" },
+  "v2-high-res": { ...V2_CONFIG, id: "v2-high-res", mediaResolution: "high", proofread: "none" },
 };
 
 export type EvalCase = { name: string; imagePath: string; mimeType: string; gold?: string };

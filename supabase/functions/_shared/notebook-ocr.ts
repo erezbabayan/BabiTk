@@ -29,12 +29,54 @@ export const MAX_OCR_OUTPUT_TOKENS = 2048;
 export const MAX_OCR_OUTPUT_CHARS = 8_000;
 export const OCR_TIMEOUT_MS = 20_000;
 
-export const notebookVisionTranscriptionPrompt = `תמלל את כל הטקסט הנראה בתמונה מילה במילה.
+export const NOTEBOOK_VISION_PROMPT_V1 = `תמלל את כל הטקסט הנראה בתמונה מילה במילה.
 זה יכול להיות מחברת בכתב יד, צילום מסך, רשימת משימות, פתק, לוח, מסמך מודפס, או צ'ק־ליסט.
 כל שורה / נקודה / סעיף ממוספר = שורה נפרדת בפלט (שורה חדשה בין פריטים).
 אל תוסיף הסברים, אל תתקן שגיאות כתיב בשלב זה, ואם מילה לא ברורה — שים סימן שאלה (?).
 אם אין טקסט קריא בכלל — החזר מחרוזת ריקה.
 החזר רק את התמלול, בלי כותרות ובלי JSON.`;
+
+/**
+ * v2 — Hebrew handwriting. Copy exactly what is written; never "make sense" of it.
+ * Unsure → [?] or [a|b], digits/dates/percents character by character, margin notes
+ * kept (after the main text), no spelling correction (the proofread step is separate).
+ */
+export const NOTEBOOK_VISION_PROMPT_V2 = `אתה מתמלל כתב יד בעברית מתמונה (מחברת, פתק, רשימת משימות, לוח, צילום מסך, מסמך מודפס או צ'ק־ליסט). המטרה: להעתיק מילה במילה את מה שכתוב בפועל — לא לפרש, לא להשלים ולא "לעשות הגיון".
+
+כללים:
+1. כתיבה מימין לשמאל. כל שורה בדף = שורה אחת בפלט, לפי סדר קריאה מלמעלה למטה. שמור על סדר השורות והסעיפים.
+2. הערות בשוליים, טקסט מסובב, טקסט בתוך עיגול או חץ: כתוב אותם אחרי הטקסט הראשי, כל אחד בשורה נפרדת שמתחילה ב-"(שוליים)". אל תדלג עליהם.
+3. בכתב יד אותיות דומות (ד/ר, ו/ן/ז, ה/ח/ת, ב/כ, ג/נ, ס/ם, ע/צ, י/ו) — החלט לפי צורת האות בתמונה, לא לפי מה שנשמע הגיוני בהקשר.
+4. אל תנחש. אם אינך בטוח במילה — כתוב [?]. אם יש שתי קריאות סבירות — כתוב [קריאה1|קריאה2]. עדיף [?] על מילה בדויה. אל תמציא שמות, מקומות או נושאים שלא רואים בבירור.
+5. ספרות, אחוזים, תאריכים, שעות, סכומים ומספרי טלפון: העתק תו אחרי תו כפי שנראה בדיוק (3-5% נשאר 3-5%, 1/3 נשאר 1/3, 30/11/26 נשאר כפי שכתוב). אם ספרה לא ברורה — כתוב [?] במקומה. אל תשלים שנה, אל תתקן תאריך ואל תחשב כלום.
+6. מילים באנגלית — באותיות לטיניות כפי שנראות. שמור גם על סימנים: כוכבית, מקף, חץ, וי וסימן שאלה. אל תמחק שורה רק כי היא נראית לא חשובה.
+7. אל תתקן שגיאות כתיב, אל תתרגם ואל תוסיף הסברים, כותרות או JSON. אם אין טקסט קריא בכלל — החזר מחרוזת ריקה.
+החזר רק את התמלול.`;
+
+export const NOTEBOOK_VISION_PROMPTS = {
+  v1: NOTEBOOK_VISION_PROMPT_V1,
+  v2: NOTEBOOK_VISION_PROMPT_V2,
+} as const;
+
+export type OcrPromptVersion = keyof typeof NOTEBOOK_VISION_PROMPTS;
+/** Bump when a new prompt is measured better (scripts/ocr-eval.ts). `OCR_PROMPT_VERSION=v1` in the environment rolls back without a deploy. */
+export const DEFAULT_OCR_PROMPT_VERSION: OcrPromptVersion = "v2";
+
+export function resolveOcrPromptVersion(override?: string | null): OcrPromptVersion {
+  const wanted = override?.trim().toLowerCase();
+  return wanted && wanted in NOTEBOOK_VISION_PROMPTS
+    ? (wanted as OcrPromptVersion)
+    : DEFAULT_OCR_PROMPT_VERSION;
+}
+
+export function activeNotebookVisionPrompt(): { version: OcrPromptVersion; text: string } {
+  const version = resolveOcrPromptVersion(readRuntimeEnv("OCR_PROMPT_VERSION"));
+  return { version, text: NOTEBOOK_VISION_PROMPTS[version] };
+}
+
+/** Default prompt text (kept under its old name for callers/tests). */
+export const notebookVisionTranscriptionPrompt: string =
+  NOTEBOOK_VISION_PROMPTS[DEFAULT_OCR_PROMPT_VERSION];
 
 /** Groq vision model (verified against GET /openai/v1/models, 2026-10-23). */
 export const GROQ_VISION_MODEL_DEFAULT = "qwen/qwen3.8-27b";
@@ -52,9 +94,6 @@ const GEMINI_THINKING: Record<string, { level: string; headroomTokens: number }>
 
 /** "openai" is kept only so older stored `vision_engine` values still type-check; it is never produced. */
 export type VisionOcrEngine = "gemini" | "groq" | "openai";
-
-/** Bump when the vision prompt changes so logged runs can be compared. */
-export const OCR_PROMPT_VERSION = "v1";
 
 export type NotebookOcrResult = {
   rawText: string;
@@ -195,7 +234,11 @@ async function chatCompletion(params: {
 }
 
 /** Image part first, then the instruction (Gemini's recommended order for single-image prompts). */
-export function geminiOcrParts(bytes: Uint8Array, mimeType: string): Array<Record<string, unknown>> {
+export function geminiOcrParts(
+  bytes: Uint8Array,
+  mimeType: string,
+  promptText: string = activeNotebookVisionPrompt().text,
+): Array<Record<string, unknown>> {
   return [
     {
       inlineData: {
@@ -203,7 +246,7 @@ export function geminiOcrParts(bytes: Uint8Array, mimeType: string): Array<Recor
         data: bytesToBase64(bytes),
       },
     },
-    { text: notebookVisionTranscriptionPrompt },
+    { text: promptText },
   ];
 }
 
@@ -290,7 +333,7 @@ async function ocrWithGroq(
     url: "https://api.groq.com/openai/v1/chat/completions",
     apiKey,
     model,
-    userText: notebookVisionTranscriptionPrompt,
+    userText: activeNotebookVisionPrompt().text,
     imageDataUrl: toDataUrl(bytes, mimeType),
     maxTokens: MAX_OCR_OUTPUT_TOKENS,
     extraBody: groqReasoningBody(model),
@@ -321,8 +364,10 @@ export async function transcribeCaptureImage(
   model: string;
   attempts: string[];
   ocrMs: number;
+  promptVersion: OcrPromptVersion;
 }> {
   const startedAt = Date.now();
+  const promptVersion = activeNotebookVisionPrompt().version;
   if (bytes.byteLength < 32) {
     throw new Error("image_too_small");
   }
@@ -352,6 +397,7 @@ export async function transcribeCaptureImage(
           model,
           attempts: errors,
           ocrMs: Date.now() - startedAt,
+          promptVersion,
         };
       } catch (error) {
         errors.push(
@@ -375,6 +421,7 @@ export async function transcribeCaptureImage(
           model,
           attempts: errors,
           ocrMs: Date.now() - startedAt,
+          promptVersion,
         };
       } catch (error) {
         errors.push(
@@ -487,7 +534,7 @@ export async function transcribeAndProofreadImage(params: {
     model: vision.model,
     attempts: vision.attempts,
     ocrMs: vision.ocrMs,
-    promptVersion: OCR_PROMPT_VERSION,
+    promptVersion: vision.promptVersion,
   };
 }
 

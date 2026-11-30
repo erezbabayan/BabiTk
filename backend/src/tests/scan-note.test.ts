@@ -155,3 +155,16 @@ describe("shared parser is unchanged for non-OCR sources", () => {
     assert.ok(item?.due_date);
   });
 });
+
+describe("OCR unsure markers in titles", () => {
+  it("drops [?] and keeps the first reading of [a|b] in the title only", () => {
+    assert.equal(scanNoteTitleAndDate("30/11/26\nפגישה עם [?] מחר", { now: NOW }).title, "פגישה עם מחר");
+    assert.equal(scanNoteTitleAndDate("[הרופא|הלקוח] אישר נוסח", { now: NOW }).title, "הרופא אישר נוסח");
+    assert.equal(scanNoteTitleAndDate("[?]\nשורה שנייה", { now: NOW }).title, "שורה שנייה");
+  });
+
+  it("never edits the body: markers stay in content", () => {
+    const text = "30/11/26\nכותרת\nעלות 3-[?]% ו-[הרופא|הלקוח]";
+    assert.equal(buildScanNoteFields({ correctedText: text, now: NOW }).content, text);
+  });
+});

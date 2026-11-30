@@ -16,6 +16,10 @@ import {
   isVisionOcrConfigured,
   MAX_OCR_OUTPUT_CHARS,
   notebookBodyFromOcr,
+  NOTEBOOK_VISION_PROMPT_V1,
+  NOTEBOOK_VISION_PROMPT_V2,
+  activeNotebookVisionPrompt,
+  resolveOcrPromptVersion,
   notebookVisionTranscriptionPrompt,
   textFromGeminiGenerateContent,
 } from "../../../supabase/functions/_shared/notebook-ocr.ts";
@@ -216,5 +220,41 @@ describe("Green-API notebook photo webhook", () => {
       },
     });
     assert.equal(messages.length, 0);
+  });
+});
+
+describe("Hebrew handwriting prompt (v2)", () => {
+  it("is the default, with v1 kept for rollback", () => {
+    assert.equal(notebookVisionTranscriptionPrompt, NOTEBOOK_VISION_PROMPT_V2);
+    assert.notEqual(NOTEBOOK_VISION_PROMPT_V1, NOTEBOOK_VISION_PROMPT_V2);
+    assert.equal(resolveOcrPromptVersion(undefined), "v2");
+    assert.equal(resolveOcrPromptVersion(" V1 "), "v1");
+    assert.equal(resolveOcrPromptVersion("nonsense"), "v2");
+  });
+
+  it("tells the model to copy literally: no guessing, [?] / [a|b], digits char by char, margin notes", () => {
+    const text = NOTEBOOK_VISION_PROMPT_V2;
+    assert.match(text, /\[\?\]/);
+    assert.match(text, /\[קריאה1\|קריאה2\]/);
+    assert.match(text, /עדיף \[\?\] על מילה בדויה/);
+    assert.match(text, /3-5%/);
+    assert.match(text, /אל תשלים שנה/);
+    assert.match(text, /\(שוליים\)/);
+    assert.match(text, /מימין לשמאל/);
+    assert.match(text, /אל תתקן שגיאות כתיב/);
+  });
+
+  it("OCR_PROMPT_VERSION=v1 rolls back without a deploy", () => {
+    const before = process.env.OCR_PROMPT_VERSION;
+    try {
+      process.env.OCR_PROMPT_VERSION = "v1";
+      assert.equal(activeNotebookVisionPrompt().version, "v1");
+      assert.equal(activeNotebookVisionPrompt().text, NOTEBOOK_VISION_PROMPT_V1);
+      delete process.env.OCR_PROMPT_VERSION;
+      assert.equal(activeNotebookVisionPrompt().version, "v2");
+    } finally {
+      if (before === undefined) delete process.env.OCR_PROMPT_VERSION;
+      else process.env.OCR_PROMPT_VERSION = before;
+    }
   });
 });
