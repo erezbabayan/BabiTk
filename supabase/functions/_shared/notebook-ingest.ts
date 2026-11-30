@@ -17,6 +17,7 @@ import {
   type GreenApiMediaCredentials,
 } from "./green-api-media.ts";
 import { parseInboundText } from "./inbound-item.ts";
+import { buildOcrRunInfo, storeOriginalImage, type OcrRunInfo } from "./image-info.ts";
 import {
   buildScanNoteFields,
   imageOcrItemUpdate,
@@ -291,6 +292,10 @@ export async function applyImageOcr(
     correctedText?: string;
     rawText?: string;
     engine?: string;
+    /** Facts about the OCR run (model, image size...) for source_materials.metadata. */
+    run?: OcrRunInfo;
+    /** Path of the original image kept in the `source-materials` bucket. */
+    storedImagePath?: string | null;
   },
 ): Promise<void> {
   if (isSoftDeletedVoiceItem(row)) return;
@@ -356,15 +361,22 @@ export async function applyImageOcr(
     queueCalendarSync(supabase, row.user_id, row.id);
   }
   if (!source?.id) return;
+  const keepOriginalUrl =
+    transcribed.storedImagePath && source.storage_url && !isStorageObjectPath(source.storage_url)
+      ? { original_url: source.storage_url }
+      : {};
   await supabase
     .from("source_materials")
     .update({
       raw_text: body.rawText,
+      ...(transcribed.storedImagePath ? { storage_url: transcribed.storedImagePath } : {}),
       metadata: {
         ...(typeof source.metadata === "object" && source.metadata ? source.metadata : {}),
         raw_transcription: body.rawText,
         corrected_transcription: body.content,
         ...(transcribed.engine ? { vision_engine: transcribed.engine } : {}),
+        ...(transcribed.run ? { ocr_run: transcribed.run } : {}),
+        ...keepOriginalUrl,
       },
     })
     .eq("id", source.id);
@@ -415,12 +427,21 @@ export async function transcribeStoredImageItem(
     message?.caption ??
     message?.text ??
     (typeof source?.metadata?.caption === "string" ? source.metadata.caption : "");
+  const alreadyStored = isStorageObjectPath(source?.storage_url);
+  const storing =
+    !alreadyStored && row.user_id
+      ? storeOriginalImage(supabase, row.user_id, downloaded.bytes, downloaded.mimeType, "wa")
+      : Promise.resolve(null);
   const transcribed = await transcribeAndProofreadImage({
     bytes: downloaded.bytes,
     mimeType: downloaded.mimeType,
     caption,
   });
-  await applyImageOcr(supabase, row, transcribed);
+  await applyImageOcr(supabase, row, {
+    ...transcribed,
+    run: buildOcrRunInfo(transcribed, downloaded.bytes, downloaded.mimeType),
+    storedImagePath: await storing,
+  });
   return {
     title: transcribed.title,
     content: transcribed.correctedText,
@@ -473,10 +494,12 @@ export async function ingestRecordedImage(
   if (!isVisionOcrConfigured()) {
     throw new Error("vision_ocr_not_configured");
   }
+  const storing = storeOriginalImage(supabase, userId, params.bytes, params.mimeType, "notebook");
   const transcribed = await transcribeAndProofreadImage({
     bytes: params.bytes,
     mimeType: params.mimeType,
   });
+  const storedImagePath = await storing;
   let parsed:
     | {
         title: string;
@@ -516,10 +539,11 @@ export async function ingestRecordedImage(
       user_id: userId,
       source_type: "notebook_ocr",
       raw_text: transcribed.rawText,
-      storage_url: null,
+      storage_url: storedImagePath,
       metadata: {
         channel: "app",
         filename: params.fileName ?? null,
+        ocr_run: buildOcrRunInfo(transcribed, params.bytes, params.mimeType),
         raw_transcription: transcribed.rawText,
         corrected_transcription: transcribed.correctedText,
         vision_engine: transcribed.engine,

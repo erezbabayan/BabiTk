@@ -53,12 +53,22 @@ const GEMINI_THINKING: Record<string, { level: string; headroomTokens: number }>
 /** "openai" is kept only so older stored `vision_engine` values still type-check; it is never produced. */
 export type VisionOcrEngine = "gemini" | "groq" | "openai";
 
+/** Bump when the vision prompt changes so logged runs can be compared. */
+export const OCR_PROMPT_VERSION = "v1";
+
 export type NotebookOcrResult = {
   rawText: string;
   correctedText: string;
   title: string;
   engine: VisionOcrEngine;
   imageMimeType: string;
+  /** Exact model that answered (e.g. gemini-3.5-flash-lite). */
+  model?: string;
+  /** Failed attempts before the answer, e.g. "gemini(gemini-3.5-flash-lite):http_429". Never contains text. */
+  attempts?: string[];
+  /** Vision call duration in ms. */
+  ocrMs?: number;
+  promptVersion?: string;
 };
 
 /** WhatsApp ingest historically passed this object into applyImageOcr, which reads `content`. */
@@ -304,7 +314,15 @@ export function geminiVisionModelOrder(override?: string | null): string[] {
 export async function transcribeCaptureImage(
   bytes: Uint8Array,
   mimeType: string,
-): Promise<{ rawTranscription: string; imageMimeType: string; engine: VisionOcrEngine }> {
+): Promise<{
+  rawTranscription: string;
+  imageMimeType: string;
+  engine: VisionOcrEngine;
+  model: string;
+  attempts: string[];
+  ocrMs: number;
+}> {
+  const startedAt = Date.now();
   if (bytes.byteLength < 32) {
     throw new Error("image_too_small");
   }
@@ -327,7 +345,14 @@ export async function transcribeCaptureImage(
         const rawTranscription = clipOcrText(
           await ocrWithGeminiRetrying(bytes, imageMimeType, geminiKey, model),
         );
-        return { rawTranscription, imageMimeType, engine: "gemini" };
+        return {
+          rawTranscription,
+          imageMimeType,
+          engine: "gemini",
+          model,
+          attempts: errors,
+          ocrMs: Date.now() - startedAt,
+        };
       } catch (error) {
         errors.push(
           `gemini(${model}):${error instanceof Error ? error.message : String(error)}`,
@@ -343,7 +368,14 @@ export async function transcribeCaptureImage(
         const rawTranscription = clipOcrText(
           await ocrWithGroq(bytes, imageMimeType, groqKey, model),
         );
-        return { rawTranscription, imageMimeType, engine: "groq" };
+        return {
+          rawTranscription,
+          imageMimeType,
+          engine: "groq",
+          model,
+          attempts: errors,
+          ocrMs: Date.now() - startedAt,
+        };
       } catch (error) {
         errors.push(
           `groq(${model}):${error instanceof Error ? error.message : String(error)}`,
@@ -452,6 +484,10 @@ export async function transcribeAndProofreadImage(params: {
     title: titleFromInboundText(correctedText),
     engine: vision.engine,
     imageMimeType: vision.imageMimeType,
+    model: vision.model,
+    attempts: vision.attempts,
+    ocrMs: vision.ocrMs,
+    promptVersion: OCR_PROMPT_VERSION,
   };
 }
 
