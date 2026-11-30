@@ -101,7 +101,7 @@ import {
   replyWhatsAppSystemQuestion,
 } from "../_shared/whatsapp-system-question-reply.ts";
 import { evaluateCaptureGate } from "../_shared/capture-gate.ts";
-import { parseInboundText, type IngestSourceType, layoutMetadataFromParsed } from "../_shared/inbound-item.ts";
+import { parseInboundText, type IngestSourceType, layoutMetadataFromParsed, withContextParsedAt } from "../_shared/inbound-item.ts";
 import { queueCalendarSync } from "../_shared/google-calendar.ts";
 
 const ASR_FAIL_REPLY =
@@ -883,12 +883,14 @@ async function insertCapturedItem(
 
   const sourceType = item.sourceType as IngestSourceType;
   let parsedRows: ReturnType<typeof parseInboundText> = [];
+  let usedSharedParser = false;
   if (item.content.trim()) {
     try {
       parsedRows = parseInboundText(item.content, {
         sourceType,
         fallbackTitle: item.title,
       });
+      if (parsedRows.length > 0) usedSharedParser = true;
     } catch (error) {
       console.error("inbound parse failed, falling back", error);
     }
@@ -989,6 +991,7 @@ async function insertCapturedItem(
           ...layoutMetadataFromParsed(row),
           ...(row.priority ? { priority: row.priority } : {}),
           ...voiceMeta,
+          ...(usedSharedParser ? withContextParsedAt({}) : {}),
         },
         sort_order: now + index,
         last_interacted_at: new Date(now).toISOString(),
