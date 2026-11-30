@@ -88,6 +88,10 @@ describe("notebook OCR chain (trimmed)", () => {
     const result = await transcribeCaptureImage(jpeg(), "image/jpeg");
     assert.equal(result.engine, "gemini");
     assert.equal(result.rawTranscription, "קנה חלב");
+    assert.equal(result.model, "gemini-3.6-flash");
+    assert.equal(result.attempts.length, 1);
+    assert.match(result.attempts[0]!, /^gemini\(gemini-3\.5-flash-lite\):/);
+    assert.ok(result.ocrMs >= 0);
     assert.equal(calls.length, 3);
     assert.match(calls[0]!.url, /models\/gemini-3\.5-flash-lite:generateContent/);
     assert.match(calls[1]!.url, /models\/gemini-3\.5-flash-lite:generateContent/);
@@ -111,6 +115,8 @@ describe("notebook OCR chain (trimmed)", () => {
     );
     const result = await transcribeCaptureImage(jpeg(), "image/jpeg");
     assert.equal(result.engine, "groq");
+    assert.equal(result.model, "qwen/qwen3.8-27b");
+    assert.equal(result.attempts.length, 2);
     // 404 is not transient: one call per Gemini model, then Groq.
     assert.equal(calls.length, 3);
     const groq = calls[2]!;
