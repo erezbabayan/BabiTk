@@ -16,7 +16,12 @@ import {
   resolveGreenApiMediaUrl,
   type GreenApiMediaCredentials,
 } from "./green-api-media.ts";
-import { parseInboundText, layoutMetadataFromParsed } from "./inbound-item.ts";
+import { parseInboundText } from "./inbound-item.ts";
+import {
+  buildScanNoteFields,
+  imageOcrItemUpdate,
+  pendingImageItemMetadata,
+} from "./scan-note.ts";
 import {
   isVisionOcrConfigured,
   notebookBodyFromOcr,
@@ -37,7 +42,6 @@ import {
   OCR_PENDING_TITLE,
   OCR_UNAVAILABLE_TITLE,
   needsOcrTranscription,
-  titleFromInboundText,
 } from "./voice-text.ts";
 
 type AdminClient = ReturnType<typeof createClient>;
@@ -246,11 +250,7 @@ export async function insertPendingWhatsAppImageItem(
       status: "inbox",
       tags: [],
       due_date: null,
-      metadata: {
-        source: "image",
-        whatsapp_message_id: message.messageId,
-        chat_id: message.chatId,
-      },
+      metadata: pendingImageItemMetadata(message, new Date(now)),
       sort_order: now,
       last_interacted_at: new Date(now).toISOString(),
     })
@@ -336,28 +336,18 @@ export async function applyImageOcr(
       console.error("image inbound keyword parse failed, using raw OCR", error);
     }
   }
-  const metadata = {
-    ...(typeof row.metadata === "object" && row.metadata ? row.metadata : {}),
-    source: "image",
-    raw_transcription: body.rawText,
-    corrected_transcription: body.content,
-    ...(transcribed.engine ? { vision_engine: transcribed.engine } : {}),
-  };
   const { error: itemError } = await supabase
     .from("mindtasker_items")
-    .update({
-      title: parsed?.title || body.title,
-      content: parsed?.content ?? body.content,
-      is_actionable: parsed?.is_actionable ?? false,
-      due_date: parsed?.due_date ?? null,
-      tags: parsed?.tags ?? [],
-      last_interacted_at: new Date().toISOString(),
-      metadata: {
-        ...metadata,
-        ...(parsed?.analysis ? { analysis: parsed.analysis } : {}),
-        ...layoutMetadataFromParsed(parsed ?? {}),
-      },
-    })
+    .update(
+      imageOcrItemUpdate({
+        existingMetadata: row.metadata,
+        correctedText: body.content,
+        rawText: body.rawText,
+        fallbackTitle: body.title,
+        engine: transcribed.engine,
+        parsed,
+      }),
+    )
     .eq("id", row.id);
   if (itemError) {
     throw new Error(itemError.message);
@@ -394,6 +384,9 @@ async function markImageItemUnavailable(
       metadata: {
         ...(typeof row.metadata === "object" && row.metadata ? row.metadata : {}),
         source: "image",
+        context_parsed_at:
+          (row.metadata as Record<string, unknown> | null)?.context_parsed_at ??
+          new Date().toISOString(),
         vision_error: detail.slice(0, 500),
       },
     })
@@ -511,6 +504,11 @@ export async function ingestRecordedImage(
       parsed = { ...fallback, analysis: undefined };
     }
   }
+  const scan = buildScanNoteFields({
+    correctedText: transcribed.correctedText,
+    fallbackTitle: transcribed.title,
+    parsed,
+  });
   const now = Date.now();
   const { data: source, error: sourceError } = await supabase
     .from("source_materials")
@@ -538,19 +536,18 @@ export async function ingestRecordedImage(
     .insert({
       user_id: userId,
       source_material_id: source?.id ?? null,
-      title: parsed?.title || transcribed.title || titleFromInboundText(transcribed.correctedText),
-      content: parsed?.content ?? transcribed.correctedText,
-      is_actionable: parsed?.is_actionable ?? false,
+      title: scan.title,
+      content: scan.content,
+      is_actionable: scan.is_actionable,
       status: "inbox",
-      due_date: parsed?.due_date ?? null,
-      tags: parsed?.tags ?? [],
+      due_date: scan.due_date,
+      tags: scan.tags,
       metadata: {
         source: "notebook_ocr",
         raw_transcription: transcribed.rawText,
         corrected_transcription: transcribed.correctedText,
         vision_engine: transcribed.engine,
-        ...(parsed?.analysis ? { analysis: parsed.analysis } : {}),
-        ...layoutMetadataFromParsed(parsed ?? {}),
+        ...scan.metadata,
       },
       sort_order: now,
       last_interacted_at: new Date(now).toISOString(),
@@ -563,8 +560,8 @@ export async function ingestRecordedImage(
   queueCalendarSync(supabase, userId, inserted.id as string);
   return {
     itemId: inserted.id as string,
-    title: parsed?.title || transcribed.title,
-    content: parsed?.content ?? transcribed.correctedText,
+    title: scan.title,
+    content: scan.content,
     rawText: transcribed.rawText,
   };
 }
