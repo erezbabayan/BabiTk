@@ -36,3 +36,7 @@ mobile/.expo-check-bundle/
 .azure-logs/
 .tmp-*
 *.log
+
+# OCR eval output (private handwriting transcriptions)
+ocr-eval-results/
+backend/ocr-eval-results/
