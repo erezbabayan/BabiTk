@@ -15,5 +15,5 @@
     "noImplicitOverride": true
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "src/tests"]
+  "exclude": ["node_modules", "dist", "src/tests", "src/lib/ocr-eval"]
 }
