@@ -20,6 +20,7 @@ import {
   sniffImageContainer,
 } from "./image-bytes.ts";
 import { applyHebrewAsrSpellingFixes } from "./hebrew-asr-proofread.ts";
+import { resolveOcrProofreadMode, safeNormalizeOcrText } from "./ocr-text-normalize.ts";
 import { readRuntimeEnv } from "./runtime-env.ts";
 import { titleFromInboundText } from "./voice-text.ts";
 
@@ -108,6 +109,8 @@ export type NotebookOcrResult = {
   /** Vision call duration in ms. */
   ocrMs?: number;
   promptVersion?: string;
+  /** "safe" = typography only (default); "llm" = old text-only LLM proofread. */
+  proofreadMode?: "safe" | "llm";
 };
 
 /** WhatsApp ingest historically passed this object into applyImageOcr, which reads `content`. */
@@ -519,11 +522,18 @@ export async function transcribeAndProofreadImage(params: {
   if (!combinedRaw) {
     throw new Error("empty_ocr");
   }
-  let correctedText = combinedRaw;
-  try {
-    correctedText = await refineNotebookTranscription(combinedRaw);
-  } catch {
-    correctedText = applyHebrewAsrSpellingFixes(combinedRaw);
+  // Default: no LLM and no spelling "fixes" — only typography/whitespace, so a word is never
+  // changed without the image. OCR_PROOFREAD_MODE=llm restores the old behaviour.
+  const proofreadMode = resolveOcrProofreadMode(readRuntimeEnv("OCR_PROOFREAD_MODE"));
+  let correctedText: string;
+  if (proofreadMode === "llm") {
+    try {
+      correctedText = await refineNotebookTranscription(combinedRaw);
+    } catch {
+      correctedText = applyHebrewAsrSpellingFixes(combinedRaw);
+    }
+  } else {
+    correctedText = safeNormalizeOcrText(combinedRaw) || combinedRaw;
   }
   return {
     rawText: combinedRaw,
@@ -535,6 +545,7 @@ export async function transcribeAndProofreadImage(params: {
     attempts: vision.attempts,
     ocrMs: vision.ocrMs,
     promptVersion: vision.promptVersion,
+    proofreadMode,
   };
 }
 

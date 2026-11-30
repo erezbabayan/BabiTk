@@ -4,7 +4,7 @@ Measures how well the scan pipeline reads handwriting, against ground truth.
 
 **Data (private, never in git):** a folder with `<case>.jpg|png|webp` and `<case>.gold.txt` (the correct text). Cases without gold still give run-to-run variance. Keep the folder mode 700 / files 600.
 
-**Key:** `GEMINI_TEST_API_KEY` (a separate free AI Studio key). The production `GEMINI_API_KEY` is never read; without the test key the script exits with code 2 and runs nothing.
+**Key:** `GEMINI_TEST_API_KEY`, or `--key-file <path>` (a mode-600 file containing only the key; refused if group/others can read it) — a separate free AI Studio key. The production `GEMINI_API_KEY` is never read; without the test key the script exits with code 2 and runs nothing.
 
 ```bash
 cd backend

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -188,5 +188,22 @@ describe("CLI", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /\| baseline \|/);
     assert.match(result.stdout, /0\.0%/);
+  });
+
+  it("refuses a key file that others can read, without printing it", () => {
+    const dir = makeDataset();
+    const keyFile = join(dir, "key");
+    writeFileSync(keyFile, "TOPSECRET-KEY\n", { mode: 0o644 });
+    chmodSync(keyFile, 0o644);
+    const env = { ...process.env } as NodeJS.ProcessEnv;
+    delete env.GEMINI_TEST_API_KEY;
+    const result = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "scripts/ocr-eval.ts", "--data", dir, "--key-file", keyFile],
+      { cwd: join(import.meta.dirname, "..", ".."), env, encoding: "utf8" },
+    );
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /must not be readable/);
+    assert.ok(!result.stderr.includes("TOPSECRET-KEY") && !result.stdout.includes("TOPSECRET-KEY"));
   });
 });

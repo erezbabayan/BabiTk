@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 
 import { inboundHebrewProofreadPrompt } from "../../../../shared/ingest/notebookOcr.ts";
 import { textFromGeminiGenerateContent } from "../../../../supabase/functions/_shared/notebook-ocr.ts";
+import { safeNormalizeOcrText } from "../../../../supabase/functions/_shared/ocr-text-normalize.ts";
 import { PROMPTS, type EvalConfig, type Transcribe } from "./runner.ts";
 
 export const TEST_KEY_ENV = "GEMINI_TEST_API_KEY";
@@ -117,6 +118,7 @@ export function createGeminiTranscriber(options: {
       );
     }
     let text = pieces.join("\n").trim();
+    if (config.proofread === "safe") text = safeNormalizeOcrText(text) || text;
     if (config.proofread === "prod" && text) {
       await throttle();
       const refined = await postGemini(

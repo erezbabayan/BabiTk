@@ -29,7 +29,8 @@ export type EvalConfig = {
   mediaResolution?: "low" | "medium" | "high";
   /** Downscale so the longest side is at most this many pixels (experiments). */
   maxSide?: number;
-  proofread?: "none" | "prod";
+  /** none = raw model output; prod = old text-only LLM proofread; safe = typography only (new default). */
+  proofread?: "none" | "prod" | "safe";
 };
 
 /** Prompt registry. Later PRs add new versions here so every PR compares against the same baseline. */
@@ -59,6 +60,8 @@ export const PRESETS: Record<string, EvalConfig> = {
   "flash-3.6": { ...BASELINE_CONFIG, id: "flash-3.6", model: "gemini-3.6-flash", thinkingLevel: "low" },
   // Step 2: Hebrew-handwriting prompt. Compare against `baseline` and against each other.
   v2: V2_CONFIG,
+  // Step 6: what production would run after steps 2 + 6.
+  "v2-safe": { ...V2_CONFIG, id: "v2-safe", proofread: "safe" },
   "v2-no-proofread": { ...V2_CONFIG, id: "v2-no-proofread", proofread: "none" },
   "v2-temp1": { ...V2_CONFIG, id: "v2-temp1", temperature: 1, proofread: "none" },
   "v2-think-low": { ...V2_CONFIG, id: "v2-think-low", thinkingLevel: "low", proofread: "none" },

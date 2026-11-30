@@ -118,6 +118,7 @@ export type OcrRunInfo = {
   model: string | null;
   attempts: string[];
   prompt_version: string | null;
+  proofread: string | null;
   image_bytes: number;
   image_mime: string;
   image_width: number | null;
@@ -145,6 +146,7 @@ export function buildOcrRunInfo(
     model?: string;
     attempts?: string[];
     promptVersion?: string;
+    proofreadMode?: string;
     ocrMs?: number;
     imageMimeType?: string;
   },
@@ -157,6 +159,7 @@ export function buildOcrRunInfo(
     model: transcribed.model ?? null,
     attempts: (transcribed.attempts ?? []).slice(0, 6).map((attempt) => attempt.slice(0, 160)),
     prompt_version: transcribed.promptVersion ?? null,
+    proofread: transcribed.proofreadMode ?? null,
     image_bytes: bytes.byteLength,
     image_mime: transcribed.imageMimeType ?? mimeType,
     image_width: size?.width ?? null,

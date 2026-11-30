@@ -7,11 +7,13 @@
  *     --data /workspace/notes/ocr-testset-private/gold \
  *     --presets baseline,baseline-no-proofread --runs 3 [--rpm 8] [--out DIR]
  *
+ *   # or: --key-file /path/to/mode-600-file (instead of the env var)
+ *
  *   # No key: score transcriptions you already have (<case>.<configId>.<n>.txt)
  *   npx tsx scripts/ocr-eval.ts --data DIR --candidates DIR2 --presets baseline
  */
 
-import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createGeminiTranscriber, TEST_KEY_ENV } from "../src/lib/ocr-eval/gemini-test-client.ts";
@@ -73,10 +75,19 @@ async function main(): Promise<number> {
   if (args.candidates) {
     transcribe = fileTranscriber(args.candidates);
   } else {
-    const apiKey = process.env[TEST_KEY_ENV]?.trim() ?? "";
+    // Env var first; otherwise --key-file <path> (a mode-600 file holding only the test key).
+    let apiKey = process.env[TEST_KEY_ENV]?.trim() ?? "";
+    const keyFile = args["key-file"] ?? process.env.GEMINI_TEST_API_KEY_FILE;
+    if (!apiKey && keyFile && existsSync(keyFile)) {
+      if ((statSync(keyFile).mode & 0o077) !== 0) {
+        console.error(`refusing to read ${keyFile}: it must not be readable by group/others (chmod 600)`);
+        return 2;
+      }
+      apiKey = readFileSync(keyFile, "utf8").trim();
+    }
     if (!apiKey) {
       console.error(
-        `${TEST_KEY_ENV} is not set — nothing was run. (The production GEMINI_API_KEY is never used.)\n` +
+        `${TEST_KEY_ENV} is not set (and no readable --key-file) — nothing was run. (The production GEMINI_API_KEY is never used.)\n` +
           "Set a free test key from AI Studio, or pass --candidates <dir> to score existing transcriptions.",
       );
       return 2;
