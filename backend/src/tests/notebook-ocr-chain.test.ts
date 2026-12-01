@@ -23,6 +23,7 @@ const ENV_KEYS = [
   "GROQ_VISION_MODEL",
   "GEMINI_PARSE_MODEL",
   "GROQ_PARSE_MODEL",
+  "OCR_AUTO_ORIENT",
 ];
 
 function jpeg(): Uint8Array {
@@ -61,6 +62,8 @@ beforeEach(() => {
   calls = [];
   savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
   for (const key of ENV_KEYS) delete process.env[key];
+  // The page-orientation check (step 3) has its own tests; here only the OCR call sequence matters.
+  process.env.OCR_AUTO_ORIENT = "off";
 });
 
 afterEach(() => {

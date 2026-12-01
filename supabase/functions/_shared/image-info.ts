@@ -118,11 +118,15 @@ export type OcrRunInfo = {
   model: string | null;
   attempts: string[];
   prompt_version: string | null;
+  proofread: string | null;
   image_bytes: number;
   image_mime: string;
   image_width: number | null;
   image_height: number | null;
   ocr_ms: number | null;
+  /** Degrees the page was turned before OCR (step 3); 0 = as received. */
+  orientation_applied: number;
+  orientation_skipped: string | null;
 };
 
 /** The slice of a Supabase client used for the upload (keeps this file Deno/Node neutral). */
@@ -145,8 +149,11 @@ export function buildOcrRunInfo(
     model?: string;
     attempts?: string[];
     promptVersion?: string;
+    proofreadMode?: string;
     ocrMs?: number;
     imageMimeType?: string;
+    orientationApplied?: number;
+    orientationSkipped?: string;
   },
   bytes: Uint8Array,
   mimeType: string,
@@ -157,11 +164,14 @@ export function buildOcrRunInfo(
     model: transcribed.model ?? null,
     attempts: (transcribed.attempts ?? []).slice(0, 6).map((attempt) => attempt.slice(0, 160)),
     prompt_version: transcribed.promptVersion ?? null,
+    proofread: transcribed.proofreadMode ?? null,
     image_bytes: bytes.byteLength,
     image_mime: transcribed.imageMimeType ?? mimeType,
     image_width: size?.width ?? null,
     image_height: size?.height ?? null,
     ocr_ms: transcribed.ocrMs ?? null,
+    orientation_applied: transcribed.orientationApplied ?? 0,
+    orientation_skipped: transcribed.orientationSkipped ?? null,
   };
 }
 
