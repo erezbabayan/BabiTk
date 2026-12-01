@@ -24,6 +24,7 @@ import {
   WIDGET_STALE_MS,
 } from "./widget-model.ts";
 import { isWidgetRefreshPushPayload } from "./widget-push.ts";
+import { redrawAllWidgets } from "./widget-draw.ts";
 
 const item = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -200,5 +201,43 @@ describe("widget refresh push", () => {
     assert.equal(isWidgetRefreshPushPayload({ actionIdentifier: "x", notification: {}, data: {} }), false);
     assert.equal(isWidgetRefreshPushPayload({ data: { dataString: "{" } }), false);
     assert.equal(isWidgetRefreshPushPayload(null), false);
+  });
+});
+
+describe("widget redraw (background tasks)", () => {
+  it("draws every widget and only returns after all draws and a native barrier", async () => {
+    const log: string[] = [];
+    const n = await redrawAllWidgets({
+      listWidgets: async () => {
+        log.push("list");
+        return [{ widgetId: 1 }, { widgetId: 2 }];
+      },
+      drawOne: async (info) => {
+        await new Promise((r) => setTimeout(r, 5));
+        log.push(`draw${info.widgetId}`);
+      },
+    });
+    assert.equal(n, 2);
+    assert.deepEqual(log, ["list", "draw1", "draw2", "list"]);
+  });
+  it("keeps drawing the other widgets when one fails, and skips the barrier with no widgets", async () => {
+    const drawn: number[] = [];
+    let lists = 0;
+    const n = await redrawAllWidgets({
+      listWidgets: async () => {
+        lists += 1;
+        return [{ widgetId: 1 }, { widgetId: 2 }];
+      },
+      drawOne: async (info) => {
+        if (info.widgetId === 1) throw new Error("boom");
+        drawn.push(info.widgetId);
+      },
+    });
+    assert.equal(n, 1);
+    assert.deepEqual(drawn, [2]);
+    let empty = 0;
+    assert.equal(await redrawAllWidgets({ listWidgets: async () => (empty++, []), drawOne: async () => undefined }), 0);
+    assert.equal(empty, 1);
+    assert.equal(lists, 2);
   });
 });
