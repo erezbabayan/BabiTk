@@ -15,6 +15,7 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 
 import { requireSupabase, isSupabaseConfigured } from "./supabase";
+import { isWidgetRefreshPushPayload } from "../widget/widget-push";
 import { ANDROID_REMINDER_CHANNEL_ID, ensureAndroidReminderChannel } from "./local-notifications";
 import {
   buildReminderActionPatch,
@@ -162,6 +163,16 @@ if (Platform.OS !== "web" && !TaskManager.isTaskDefined(REMINDER_ACTION_TASK)) {
     async ({ data }) => {
       if (isNotificationResponse(data)) {
         await handleReminderActionResponse(data);
+        return;
+      }
+      if (Platform.OS === "android" && isWidgetRefreshPushPayload(data)) {
+        // Silent server push: an item was added/changed. Redraw the home-screen widget.
+        try {
+          const { refreshWidgetInBackground } = require("../widget/widget-refresh") as typeof import("../widget/widget-refresh");
+          await refreshWidgetInBackground({ force: true });
+        } catch {
+          // Best-effort: the widget keeps its last snapshot.
+        }
         return;
       }
       try {

@@ -299,9 +299,13 @@ export const WIDGET_BACKGROUND_MIN_MS = 15 * 60 * 1000;
 export function shouldBackgroundRefresh(
   snapshot: Pick<WidgetSnapshot, "updatedAt" | "signedIn"> | null,
   now: number = Date.now(),
+  options?: { force?: boolean },
 ): boolean {
   if (!snapshot) return true;
   if (!snapshot.signedIn) return false;
+  // A server "something changed" push skips the periodic throttle.
+  if (options?.force) return true;
   if (!Number.isFinite(snapshot.updatedAt)) return true;
   return now - snapshot.updatedAt >= WIDGET_BACKGROUND_MIN_MS;
 }
+

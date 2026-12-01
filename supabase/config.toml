@@ -35,6 +35,9 @@ verify_jwt = true
 [functions.whatsapp-send-reminders]
 verify_jwt = false
 
+[functions.widget-refresh-push]
+verify_jwt = false
+
 [functions.transcribe-voice-item]
 verify_jwt = true
 

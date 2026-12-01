@@ -184,8 +184,11 @@ export function buildReminderActionPatch(
   return { ...reminder, last_interacted_at: nowIso };
 }
 
-/** Must match PUSH_FORMAT_HEADLESS in supabase/functions/_shared/expo-push.ts. */
-export const PUSH_FORMAT_HEADLESS = "headless_v1";
+/**
+ * Must match PUSH_FORMAT_HEADLESS_WIDGET in supabase/functions/_shared/expo-push.ts.
+ * v2 = headless reminders (as v1) + widget refresh on the silent widget_refresh push.
+ */
+export const PUSH_FORMAT_HEADLESS = "headless_v2";
 
 export type HeadlessReminder = {
   identifier: string;

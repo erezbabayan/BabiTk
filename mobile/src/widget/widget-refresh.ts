@@ -54,6 +54,8 @@ async function fetchBoards(): Promise<boolean> {
 }
 
 let inFlight: Promise<boolean> | null = null;
+/** A push arrived while a fetch was running: fetch once more right after it. */
+let againAfterFlight = false;
 let resumeListener = false;
 
 /**
@@ -77,21 +79,33 @@ function parkAutoRefreshWhileHidden(): void {
 }
 
 /**
- * Called from the headless widget task on the periodic WIDGET_UPDATE (~30 min).
+ * Called from the headless widget task on the periodic WIDGET_UPDATE (~30 min),
+ * and with `force` from the notification task when the server's silent
+ * widget_refresh push arrives (an item was added or changed).
  * Best-effort: throttled, time-boxed, never throws; on any failure the widget
  * keeps showing the last snapshot.
  */
-export async function refreshWidgetInBackground(now: number = Date.now()): Promise<boolean> {
+export async function refreshWidgetInBackground(options?: { force?: boolean; now?: number }): Promise<boolean> {
   if (!isSupabaseConfigured || isDemoMode) return false;
-  if (inFlight) return inFlight;
+  const force = options?.force === true;
+  if (inFlight) {
+    if (force) againAfterFlight = true;
+    return inFlight;
+  }
   inFlight = (async () => {
     try {
       const previous = await readWidgetSnapshot();
-      if (!shouldBackgroundRefresh(previous, now)) return false;
-      return await withTimeout(fetchBoards(), FETCH_TIMEOUT_MS);
+      if (!shouldBackgroundRefresh(previous, options?.now ?? Date.now(), { force })) return false;
+      let ok = await withTimeout(fetchBoards(), FETCH_TIMEOUT_MS);
+      if (againAfterFlight) {
+        againAfterFlight = false;
+        ok = (await withTimeout(fetchBoards(), FETCH_TIMEOUT_MS)) || ok;
+      }
+      return ok;
     } catch {
       return false;
     } finally {
+      againAfterFlight = false;
       parkAutoRefreshWhileHidden();
       inFlight = null;
     }
