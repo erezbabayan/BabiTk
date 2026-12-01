@@ -13,6 +13,9 @@ import {
   headlessPushTokens,
   isExpoPushToken,
   PUSH_FORMAT_HEADLESS,
+  PUSH_FORMAT_HEADLESS_WIDGET,
+  buildWidgetRefreshPushMessages,
+  widgetRefreshPushTokens,
   pushReminderFireStamp,
   REMINDER_CATEGORY_NOTE,
   REMINDER_CATEGORY_TASK,
@@ -321,7 +324,12 @@ describe("headless reminder push (buttons in background/killed)", () => {
     assert.equal(reminder.categoryId, REMINDER_CATEGORY_NOTE);
     assert.deepEqual(reminder.data, { source: "server_push", itemId: "n1", fireAt: DUE });
     assert.match(reminder.identifier, /^server_reminder_n1_[0-9A-Za-z]+$/);
-    assert.equal(MOBILE_PUSH_FORMAT, PUSH_FORMAT_HEADLESS);
+    // The current app build registers headless_v2; reminders must still go headless for it.
+    assert.equal(MOBILE_PUSH_FORMAT, PUSH_FORMAT_HEADLESS_WIDGET);
+    assert.deepEqual(
+      [...headlessPushTokens([{ token: TOKEN, push_format: MOBILE_PUSH_FORMAT }])],
+      [TOKEN],
+    );
   });
 
   it("ignores responses, other pushes and bad JSON", () => {

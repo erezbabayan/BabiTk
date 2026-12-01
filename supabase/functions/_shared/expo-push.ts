@@ -27,6 +27,17 @@ const EXPO_TOKEN_PREFIXES = ["ExponentPushToken[", "ExpoPushToken["] as const;
 export const PUSH_FORMAT_HEADLESS = "headless_v1";
 
 /**
+ * 'headless_v2' = headless_v1 + the app refreshes its home-screen widget when a
+ * silent `widget_refresh` push arrives. Every v2 build still presents headless
+ * reminders, so reminders treat v1 and v2 the same.
+ */
+export const PUSH_FORMAT_HEADLESS_WIDGET = "headless_v2";
+const HEADLESS_REMINDER_FORMATS: ReadonlySet<string> = new Set([
+  PUSH_FORMAT_HEADLESS,
+  PUSH_FORMAT_HEADLESS_WIDGET,
+]);
+
+/**
  * Classic Notification Message (title/body/channelId at top level).
  * On Android, FCM renders it in the tray when the app is backgrounded or
  * killed, so expo-notifications never applies categoryId: no buttons.
@@ -68,7 +79,10 @@ export type ExpoHeadlessPushMessage = {
   };
 };
 
-export type ExpoPushMessage = ExpoNotificationPushMessage | ExpoHeadlessPushMessage;
+export type ExpoPushMessage =
+  | ExpoNotificationPushMessage
+  | ExpoHeadlessPushMessage
+  | ExpoWidgetRefreshPushMessage;
 
 /** Tokens whose row says the app presents headless reminders (missing column = none). */
 export function headlessPushTokens(rows: readonly unknown[]): Set<string> {
@@ -76,9 +90,46 @@ export function headlessPushTokens(rows: readonly unknown[]): Set<string> {
   for (const row of rows) {
     if (!row || typeof row !== "object") continue;
     const { token, push_format } = row as { token?: unknown; push_format?: unknown };
-    if (isExpoPushToken(token) && push_format === PUSH_FORMAT_HEADLESS) out.add(token);
+    if (isExpoPushToken(token) && typeof push_format === "string" && HEADLESS_REMINDER_FORMATS.has(push_format)) {
+      out.add(token);
+    }
   }
   return out;
+}
+
+/** Tokens whose app build refreshes the widget on a silent push (headless_v2 only). */
+export function widgetRefreshPushTokens(rows: readonly unknown[]): string[] {
+  const out: string[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const { token, push_format, platform } = row as { token?: unknown; push_format?: unknown; platform?: unknown };
+    if (platform !== undefined && platform !== null && platform !== "android") continue;
+    if (isExpoPushToken(token) && push_format === PUSH_FORMAT_HEADLESS_WIDGET) out.push(token);
+  }
+  return uniqueExpoPushTokens(out);
+}
+
+/**
+ * Silent data-only push: the app's background task re-fetches the boards and
+ * redraws the widget. Normal priority on purpose: it never shows a notification,
+ * and FCM may deprioritize an app whose high-priority pushes show nothing, which
+ * would slow the reminder pushes. Normal is delivered at once while the phone is
+ * in use and at the next wake-up otherwise.
+ */
+export type ExpoWidgetRefreshPushMessage = {
+  to: string;
+  priority: "normal";
+  _contentAvailable: true;
+  data: { source: "server_push"; kind: "widget_refresh" };
+};
+
+export function buildWidgetRefreshPushMessages(tokens: readonly string[]): ExpoWidgetRefreshPushMessage[] {
+  return uniqueExpoPushTokens(tokens).map((to) => ({
+    to,
+    priority: "normal",
+    _contentAvailable: true,
+    data: { source: "server_push", kind: "widget_refresh" },
+  }));
 }
 
 export function isExpoPushToken(token: unknown): token is string {

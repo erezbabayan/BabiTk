@@ -23,6 +23,7 @@ import {
   WIDGET_BACKGROUND_MIN_MS,
   WIDGET_STALE_MS,
 } from "./widget-model.ts";
+import { isWidgetRefreshPushPayload } from "./widget-push.ts";
 
 const item = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -179,5 +180,25 @@ describe("widget background refresh throttle", () => {
   });
   it("never refreshes after sign-out", () => {
     assert.equal(shouldBackgroundRefresh({ signedIn: false, updatedAt: 0 }, 10 * WIDGET_BACKGROUND_MIN_MS), false);
+  });
+});
+
+describe("widget refresh push", () => {
+  it("forces a refresh of a fresh snapshot, but never after sign-out", () => {
+    const now = 10 * WIDGET_BACKGROUND_MIN_MS;
+    assert.equal(shouldBackgroundRefresh({ signedIn: true, updatedAt: now - 1_000 }, now, { force: true }), true);
+    assert.equal(shouldBackgroundRefresh({ signedIn: false, updatedAt: 0 }, now, { force: true }), false);
+  });
+  it("recognises the silent push in the Android task payload shape", () => {
+    const data = { source: "server_push", kind: "widget_refresh" };
+    assert.equal(isWidgetRefreshPushPayload({ data: { dataString: JSON.stringify(data) } }), true);
+    assert.equal(isWidgetRefreshPushPayload({ data }), true);
+  });
+  it("ignores reminders, taps and junk", () => {
+    const reminder = { source: "server_push", kind: "item_reminder", itemId: "x", fireAt: "y" };
+    assert.equal(isWidgetRefreshPushPayload({ data: { dataString: JSON.stringify(reminder) } }), false);
+    assert.equal(isWidgetRefreshPushPayload({ actionIdentifier: "x", notification: {}, data: {} }), false);
+    assert.equal(isWidgetRefreshPushPayload({ data: { dataString: "{" } }), false);
+    assert.equal(isWidgetRefreshPushPayload(null), false);
   });
 });

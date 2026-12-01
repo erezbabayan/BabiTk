@@ -2,13 +2,20 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: async (notification) => {
+    // Data-only server pushes (silent widget refresh, headless reminders) have no
+    // title/body; the background task handles them. Never show them as an empty
+    // banner while the app is open. Every visible notification has a title.
+    const content = notification?.request?.content;
+    const silent = !content?.title && !content?.body;
+    return {
+      shouldShowAlert: !silent,
+      shouldPlaySound: !silent,
+      shouldSetBadge: !silent,
+      shouldShowBanner: !silent,
+      shouldShowList: !silent,
+    };
+  },
 });
 
 function reminderIdentifier(kind: "task" | "notebook" | "list", id: string): string {
