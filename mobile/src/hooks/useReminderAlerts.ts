@@ -8,6 +8,7 @@ import {
   type UserNotification,
 } from "../lib/user-notifications";
 import { presentImmediateReminderAlert } from "../lib/reminder-alert";
+import { reminderAlertFromReceivedNotification } from "../lib/reminder-received-alert";
 
 export type ReminderAlertItem = {
   _id: string;
@@ -91,39 +92,14 @@ export function useReminderAlerts(userId: string | undefined, enabled: boolean) 
     if (!enabled) return;
 
     const sub = Notifications.addNotificationReceivedListener((notification) => {
-      const data = notification.request.content.data as
-        | Record<string, unknown>
-        | undefined;
-      if (data?.source === "in_app_echo") return;
-
-      const notificationId =
-        typeof data?.notificationId === "string" && data.notificationId
-          ? data.notificationId
-          : `local-${notification.request.identifier}`;
-      if (seenIds.current.has(notificationId)) return;
-
-      const title = notification.request.content.title ?? "תזכורת";
-      const body =
-        typeof notification.request.content.body === "string"
-          ? notification.request.content.body
-          : "";
-      const itemId =
-        typeof data?.itemId === "string"
-          ? data.itemId
-          : typeof data?.taskId === "string"
-            ? data.taskId
-            : undefined;
-      enqueue(
-        [
-          {
-            _id: notificationId,
-            title,
-            body,
-            itemId,
-          },
-        ],
-        { skipOsEcho: data?.source === "server_push" },
+      const received = reminderAlertFromReceivedNotification(
+        notification.request.content,
+        notification.request.identifier,
       );
+      if (!received) return;
+      if (seenIds.current.has(received._id)) return;
+      const { skipOsEcho, ...item } = received;
+      enqueue([item], { skipOsEcho });
     });
 
     return () => {
