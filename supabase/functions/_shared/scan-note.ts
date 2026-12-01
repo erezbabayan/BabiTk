@@ -78,8 +78,16 @@ export function readLeadingPageDate(
   return { date: { iso, raw: match[0].trim().replace(/[\s\-–:.,/]+$/u, "") }, rest };
 }
 
+/** OCR "unsure" markers are for the body, not the title: `[?]` is dropped, `[a|b]` keeps the first reading. */
+function stripUnsureMarkers(line: string): string {
+  return line
+    .replace(/\[\s*\?\s*\]/g, " ")
+    .replace(/\[([^\]|\n]*)\|[^\]\n]*\]/g, "$1")
+    .replace(/\s{2,}/g, " ");
+}
+
 function cleanTitleLine(line: string): string {
-  return line.replace(LEADING_SEPARATORS, "").replace(TRAILING_SEPARATORS, "").trim();
+  return stripUnsureMarkers(line).replace(LEADING_SEPARATORS, "").replace(TRAILING_SEPARATORS, "").trim();
 }
 
 /** Title + page date from the corrected OCR text. Never returns an empty title. */

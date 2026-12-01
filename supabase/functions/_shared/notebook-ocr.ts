@@ -19,7 +19,9 @@ import {
   normalizeImageMime,
   sniffImageContainer,
 } from "./image-bytes.ts";
+import { correctPageOrientation, scorePageUpright } from "./image-orientation.ts";
 import { applyHebrewAsrSpellingFixes } from "./hebrew-asr-proofread.ts";
+import { resolveOcrProofreadMode, safeNormalizeOcrText } from "./ocr-text-normalize.ts";
 import { readRuntimeEnv } from "./runtime-env.ts";
 import { titleFromInboundText } from "./voice-text.ts";
 
@@ -29,12 +31,54 @@ export const MAX_OCR_OUTPUT_TOKENS = 2048;
 export const MAX_OCR_OUTPUT_CHARS = 8_000;
 export const OCR_TIMEOUT_MS = 20_000;
 
-export const notebookVisionTranscriptionPrompt = `תמלל את כל הטקסט הנראה בתמונה מילה במילה.
+export const NOTEBOOK_VISION_PROMPT_V1 = `תמלל את כל הטקסט הנראה בתמונה מילה במילה.
 זה יכול להיות מחברת בכתב יד, צילום מסך, רשימת משימות, פתק, לוח, מסמך מודפס, או צ'ק־ליסט.
 כל שורה / נקודה / סעיף ממוספר = שורה נפרדת בפלט (שורה חדשה בין פריטים).
 אל תוסיף הסברים, אל תתקן שגיאות כתיב בשלב זה, ואם מילה לא ברורה — שים סימן שאלה (?).
 אם אין טקסט קריא בכלל — החזר מחרוזת ריקה.
 החזר רק את התמלול, בלי כותרות ובלי JSON.`;
+
+/**
+ * v2 — Hebrew handwriting. Copy exactly what is written; never "make sense" of it.
+ * Unsure → [?] or [a|b], digits/dates/percents character by character, margin notes
+ * kept (after the main text), no spelling correction (the proofread step is separate).
+ */
+export const NOTEBOOK_VISION_PROMPT_V2 = `אתה מתמלל כתב יד בעברית מתמונה (מחברת, פתק, רשימת משימות, לוח, צילום מסך, מסמך מודפס או צ'ק־ליסט). המטרה: להעתיק מילה במילה את מה שכתוב בפועל — לא לפרש, לא להשלים ולא "לעשות הגיון".
+
+כללים:
+1. כתיבה מימין לשמאל. כל שורה בדף = שורה אחת בפלט, לפי סדר קריאה מלמעלה למטה. שמור על סדר השורות והסעיפים.
+2. הערות בשוליים, טקסט מסובב, טקסט בתוך עיגול או חץ: כתוב אותם אחרי הטקסט הראשי, כל אחד בשורה נפרדת שמתחילה ב-"(שוליים)". אל תדלג עליהם.
+3. בכתב יד אותיות דומות (ד/ר, ו/ן/ז, ה/ח/ת, ב/כ, ג/נ, ס/ם, ע/צ, י/ו) — החלט לפי צורת האות בתמונה, לא לפי מה שנשמע הגיוני בהקשר.
+4. אל תנחש. אם אינך בטוח במילה — כתוב [?]. אם יש שתי קריאות סבירות — כתוב [קריאה1|קריאה2]. עדיף [?] על מילה בדויה. אל תמציא שמות, מקומות או נושאים שלא רואים בבירור.
+5. ספרות, אחוזים, תאריכים, שעות, סכומים ומספרי טלפון: העתק תו אחרי תו כפי שנראה בדיוק (3-5% נשאר 3-5%, 1/3 נשאר 1/3, 30/11/26 נשאר כפי שכתוב). אם ספרה לא ברורה — כתוב [?] במקומה. אל תשלים שנה, אל תתקן תאריך ואל תחשב כלום.
+6. מילים באנגלית — באותיות לטיניות כפי שנראות. שמור גם על סימנים: כוכבית, מקף, חץ, וי וסימן שאלה. אל תמחק שורה רק כי היא נראית לא חשובה.
+7. אל תתקן שגיאות כתיב, אל תתרגם ואל תוסיף הסברים, כותרות או JSON. אם אין טקסט קריא בכלל — החזר מחרוזת ריקה.
+החזר רק את התמלול.`;
+
+export const NOTEBOOK_VISION_PROMPTS = {
+  v1: NOTEBOOK_VISION_PROMPT_V1,
+  v2: NOTEBOOK_VISION_PROMPT_V2,
+} as const;
+
+export type OcrPromptVersion = keyof typeof NOTEBOOK_VISION_PROMPTS;
+/** Bump when a new prompt is measured better (scripts/ocr-eval.ts). `OCR_PROMPT_VERSION=v1` in the environment rolls back without a deploy. */
+export const DEFAULT_OCR_PROMPT_VERSION: OcrPromptVersion = "v2";
+
+export function resolveOcrPromptVersion(override?: string | null): OcrPromptVersion {
+  const wanted = override?.trim().toLowerCase();
+  return wanted && wanted in NOTEBOOK_VISION_PROMPTS
+    ? (wanted as OcrPromptVersion)
+    : DEFAULT_OCR_PROMPT_VERSION;
+}
+
+export function activeNotebookVisionPrompt(): { version: OcrPromptVersion; text: string } {
+  const version = resolveOcrPromptVersion(readRuntimeEnv("OCR_PROMPT_VERSION"));
+  return { version, text: NOTEBOOK_VISION_PROMPTS[version] };
+}
+
+/** Default prompt text (kept under its old name for callers/tests). */
+export const notebookVisionTranscriptionPrompt: string =
+  NOTEBOOK_VISION_PROMPTS[DEFAULT_OCR_PROMPT_VERSION];
 
 /** Groq vision model (verified against GET /openai/v1/models, 2026-10-23). */
 export const GROQ_VISION_MODEL_DEFAULT = "qwen/qwen3.8-27b";
@@ -59,6 +103,19 @@ export type NotebookOcrResult = {
   title: string;
   engine: VisionOcrEngine;
   imageMimeType: string;
+  /** Exact model that answered (e.g. gemini-3.5-flash-lite). */
+  model?: string;
+  /** Failed attempts before the answer, e.g. "gemini(gemini-3.5-flash-lite):http_429". Never contains text. */
+  attempts?: string[];
+  /** Vision call duration in ms. */
+  ocrMs?: number;
+  promptVersion?: string;
+  /** "safe" = typography only (default); "llm" = old text-only LLM proofread. */
+  proofreadMode?: "safe" | "llm";
+  /** Degrees clockwise the page was turned before OCR (0 = as received). */
+  orientationApplied?: number;
+  /** Why the page was not turned although the upright check was low (e.g. "ambiguous"). */
+  orientationSkipped?: string;
 };
 
 /** WhatsApp ingest historically passed this object into applyImageOcr, which reads `content`. */
@@ -185,7 +242,11 @@ async function chatCompletion(params: {
 }
 
 /** Image part first, then the instruction (Gemini's recommended order for single-image prompts). */
-export function geminiOcrParts(bytes: Uint8Array, mimeType: string): Array<Record<string, unknown>> {
+export function geminiOcrParts(
+  bytes: Uint8Array,
+  mimeType: string,
+  promptText: string = activeNotebookVisionPrompt().text,
+): Array<Record<string, unknown>> {
   return [
     {
       inlineData: {
@@ -193,7 +254,7 @@ export function geminiOcrParts(bytes: Uint8Array, mimeType: string): Array<Recor
         data: bytesToBase64(bytes),
       },
     },
-    { text: notebookVisionTranscriptionPrompt },
+    { text: promptText },
   ];
 }
 
@@ -280,7 +341,7 @@ async function ocrWithGroq(
     url: "https://api.groq.com/openai/v1/chat/completions",
     apiKey,
     model,
-    userText: notebookVisionTranscriptionPrompt,
+    userText: activeNotebookVisionPrompt().text,
     imageDataUrl: toDataUrl(bytes, mimeType),
     maxTokens: MAX_OCR_OUTPUT_TOKENS,
     extraBody: groqReasoningBody(model),
@@ -304,7 +365,19 @@ export function geminiVisionModelOrder(override?: string | null): string[] {
 export async function transcribeCaptureImage(
   bytes: Uint8Array,
   mimeType: string,
-): Promise<{ rawTranscription: string; imageMimeType: string; engine: VisionOcrEngine }> {
+): Promise<{
+  rawTranscription: string;
+  imageMimeType: string;
+  engine: VisionOcrEngine;
+  model: string;
+  attempts: string[];
+  ocrMs: number;
+  promptVersion: OcrPromptVersion;
+  orientationApplied: number;
+  orientationSkipped?: string;
+}> {
+  const startedAt = Date.now();
+  const promptVersion = activeNotebookVisionPrompt().version;
   if (bytes.byteLength < 32) {
     throw new Error("image_too_small");
   }
@@ -320,14 +393,41 @@ export async function transcribeCaptureImage(
   const groqModel = readRuntimeEnv("GROQ_VISION_MODEL") || GROQ_VISION_MODEL_DEFAULT;
   const errors: string[] = [];
 
+  // Step 3: turn sideways / upside-down pages upright (EXIF tag only, no decoding).
+  // OCR_AUTO_ORIENT=off disables it without a deploy. Best-effort: on any problem the original is used.
+  let ocrBytes = bytes;
+  let orientationApplied = 0;
+  let orientationSkipped: string | undefined;
+  if (geminiKey && readRuntimeEnv("OCR_AUTO_ORIENT")?.trim().toLowerCase() !== "off") {
+    const oriented = await correctPageOrientation({
+      bytes,
+      mimeType: imageMimeType,
+      score: (candidate, mime) =>
+        scorePageUpright({ bytes: candidate, mimeType: mime, apiKey: geminiKey }),
+    });
+    ocrBytes = oriented.bytes;
+    orientationApplied = oriented.applied;
+    orientationSkipped = oriented.skipped;
+  }
+
   if (geminiKey) {
     const models = geminiVisionModelOrder(readRuntimeEnv("GEMINI_VISION_MODEL"));
     for (const model of models) {
       try {
         const rawTranscription = clipOcrText(
-          await ocrWithGeminiRetrying(bytes, imageMimeType, geminiKey, model),
+          await ocrWithGeminiRetrying(ocrBytes, imageMimeType, geminiKey, model),
         );
-        return { rawTranscription, imageMimeType, engine: "gemini" };
+        return {
+          rawTranscription,
+          imageMimeType,
+          engine: "gemini",
+          model,
+          attempts: errors,
+          ocrMs: Date.now() - startedAt,
+          promptVersion,
+          orientationApplied,
+          ...(orientationSkipped ? { orientationSkipped } : {}),
+        };
       } catch (error) {
         errors.push(
           `gemini(${model}):${error instanceof Error ? error.message : String(error)}`,
@@ -341,9 +441,19 @@ export async function transcribeCaptureImage(
     for (const model of models) {
       try {
         const rawTranscription = clipOcrText(
-          await ocrWithGroq(bytes, imageMimeType, groqKey, model),
+          await ocrWithGroq(ocrBytes, imageMimeType, groqKey, model),
         );
-        return { rawTranscription, imageMimeType, engine: "groq" };
+        return {
+          rawTranscription,
+          imageMimeType,
+          engine: "groq",
+          model,
+          attempts: errors,
+          ocrMs: Date.now() - startedAt,
+          promptVersion,
+          orientationApplied,
+          ...(orientationSkipped ? { orientationSkipped } : {}),
+        };
       } catch (error) {
         errors.push(
           `groq(${model}):${error instanceof Error ? error.message : String(error)}`,
@@ -440,11 +550,18 @@ export async function transcribeAndProofreadImage(params: {
   if (!combinedRaw) {
     throw new Error("empty_ocr");
   }
-  let correctedText = combinedRaw;
-  try {
-    correctedText = await refineNotebookTranscription(combinedRaw);
-  } catch {
-    correctedText = applyHebrewAsrSpellingFixes(combinedRaw);
+  // Default: no LLM and no spelling "fixes" — only typography/whitespace, so a word is never
+  // changed without the image. OCR_PROOFREAD_MODE=llm restores the old behaviour.
+  const proofreadMode = resolveOcrProofreadMode(readRuntimeEnv("OCR_PROOFREAD_MODE"));
+  let correctedText: string;
+  if (proofreadMode === "llm") {
+    try {
+      correctedText = await refineNotebookTranscription(combinedRaw);
+    } catch {
+      correctedText = applyHebrewAsrSpellingFixes(combinedRaw);
+    }
+  } else {
+    correctedText = safeNormalizeOcrText(combinedRaw) || combinedRaw;
   }
   return {
     rawText: combinedRaw,
@@ -452,6 +569,13 @@ export async function transcribeAndProofreadImage(params: {
     title: titleFromInboundText(correctedText),
     engine: vision.engine,
     imageMimeType: vision.imageMimeType,
+    model: vision.model,
+    attempts: vision.attempts,
+    ocrMs: vision.ocrMs,
+    promptVersion: vision.promptVersion,
+    proofreadMode,
+    orientationApplied: vision.orientationApplied,
+    ...(vision.orientationSkipped ? { orientationSkipped: vision.orientationSkipped } : {}),
   };
 }
 
