@@ -12,6 +12,9 @@ import {
   widgetItemUri,
   WIDGET_BOARD_LABELS,
   WIDGET_BOARDS,
+  WIDGET_HEADER_BUTTON_DP,
+  WIDGET_HEADER_ICON_DP,
+  WIDGET_HEADER_TOUCH_DP,
   type WidgetBoard,
   type WidgetItem,
   type WidgetSize,
@@ -28,6 +31,8 @@ const LINE = "#e9eef5" as const;
 const TASK_BLUE = "#3B82F6" as const;
 const NOTE_ORANGE = "#F97316" as const;
 const BRAND = "#4f46e5" as const;
+const REFRESH_INK = "#475569" as const;
+const REFRESH_BG = "#f8fafc" as const;
 
 /** Android 12+ widget corner radius and matching inner padding. */
 const WIDGET_RADIUS = 24;
@@ -60,11 +65,21 @@ interface Props {
   now?: number;
 }
 
+/** Material "refresh" glyph (Apache-2.0), drawn as SVG so it scales crisply. */
+const REFRESH_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="${REFRESH_INK}" d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>`;
+
 function BrandHeader({ board }: { board: WidgetBoard }) {
-  const button = {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  // 48dp touch cell (Android minimum) with a 40dp visible circle centered in it.
+  const cell = {
+    width: WIDGET_HEADER_TOUCH_DP,
+    height: WIDGET_HEADER_TOUCH_DP,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  };
+  const circle = {
+    width: WIDGET_HEADER_BUTTON_DP,
+    height: WIDGET_HEADER_BUTTON_DP,
+    borderRadius: WIDGET_HEADER_BUTTON_DP / 2,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   };
@@ -74,17 +89,20 @@ function BrandHeader({ board }: { board: WidgetBoard }) {
         clickAction="OPEN_URI"
         clickActionData={{ uri: widgetAddUri(board) }}
         accessibilityLabel="הוסף"
-        style={{ ...button, backgroundColor: TASK_BLUE }}
+        style={cell}
       >
-        <TextWidget text="+" style={{ fontSize: 18, color: SURFACE, fontWeight: "700" }} />
+        <FlexWidget style={{ ...circle, backgroundColor: TASK_BLUE }}>
+          <TextWidget text="+" style={{ fontSize: 24, color: SURFACE, fontWeight: "700" }} />
+        </FlexWidget>
       </FlexWidget>
-      <FlexWidget style={{ width: 6 }} />
       <FlexWidget
         clickAction={WIDGET_ACTIONS.refresh}
         accessibilityLabel="רענון"
-        style={{ ...button, borderWidth: 1, borderColor: LINE }}
+        style={cell}
       >
-        <TextWidget text="⟳" style={{ fontSize: 15, color: MUTED, fontWeight: "700" }} />
+        <FlexWidget style={{ ...circle, backgroundColor: REFRESH_BG, borderWidth: 1, borderColor: "#e2e8f0" }}>
+          <SvgWidget svg={REFRESH_ICON_SVG} style={{ width: WIDGET_HEADER_ICON_DP, height: WIDGET_HEADER_ICON_DP }} />
+        </FlexWidget>
       </FlexWidget>
       <FlexWidget
         clickAction="OPEN_URI"
@@ -114,7 +132,7 @@ function BoardSwitcher({ snapshot, board }: { snapshot: WidgetSnapshot; board: W
   // Visual order right-to-left = app order, so draw reversed.
   const visual = [...WIDGET_BOARDS].reverse();
   return (
-    <FlexWidget style={{ flexDirection: "row", width: "match_parent", alignItems: "center", marginTop: 10 }}>
+    <FlexWidget style={{ flexDirection: "row", width: "match_parent", alignItems: "center", marginTop: 4 }}>
       {/* ‹ on the left moves forward in RTL reading order. */}
       <Arrow label="‹" action={WIDGET_ACTIONS.next} />
       <FlexWidget

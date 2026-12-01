@@ -19,6 +19,9 @@ import {
   widgetItemUri,
   widgetOrder,
   widgetSizeForHeight,
+  WIDGET_HEADER_BUTTON_DP,
+  WIDGET_HEADER_ICON_DP,
+  WIDGET_HEADER_TOUCH_DP,
   WIDGET_MAX_ITEMS,
   WIDGET_BACKGROUND_MIN_MS,
   WIDGET_STALE_MS,
@@ -239,5 +242,13 @@ describe("widget redraw (background tasks)", () => {
     assert.equal(await redrawAllWidgets({ listWidgets: async () => (empty++, []), drawOne: async () => undefined }), 0);
     assert.equal(empty, 1);
     assert.equal(lists, 2);
+  });
+});
+
+describe("widget header buttons", () => {
+  it("meet the 48dp touch target and keep the icon inside the visible circle", () => {
+    assert.ok(WIDGET_HEADER_TOUCH_DP >= 48);
+    assert.ok(WIDGET_HEADER_BUTTON_DP <= WIDGET_HEADER_TOUCH_DP);
+    assert.ok(WIDGET_HEADER_ICON_DP >= 20 && WIDGET_HEADER_ICON_DP < WIDGET_HEADER_BUTTON_DP);
   });
 });

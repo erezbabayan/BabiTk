@@ -27,6 +27,14 @@ export const WIDGET_MAX_ITEMS = 25;
 export const WIDGET_MEDIUM_ITEMS = 3;
 /** After this the widget says "open the app to refresh". It never refreshes tokens itself. */
 export const WIDGET_STALE_MS = 6 * 60 * 60 * 1000;
+/**
+ * Header buttons (+ and ⟳): Android's minimum touch target is 48dp. The visible
+ * circle is smaller and centered inside the touch cell.
+ */
+export const WIDGET_HEADER_TOUCH_DP = 48;
+export const WIDGET_HEADER_BUTTON_DP = 40;
+export const WIDGET_HEADER_ICON_DP = 24;
+
 /** Widgets shorter than this (dp) use the medium layout. */
 export const WIDGET_LARGE_MIN_HEIGHT_DP = 260;
 
