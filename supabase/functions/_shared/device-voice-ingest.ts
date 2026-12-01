@@ -5,6 +5,11 @@
 
 import { inferTagsFromText } from "./tag-inference.ts";
 import { getZonedParts, zonedLocalToIso } from "./zoned-time.ts";
+import {
+  normalizeItemPresentationAsync,
+  type ItemTitleSummarizer,
+} from "../../../shared/ingest/normalizeItemPresentation.ts";
+import { summarizeItemTitleWithGemini } from "./item-title-gemini.ts";
 
 export const VOICE_INGEST_TIMEZONE = "Asia/Jerusalem";
 export const VOICE_INGEST_HOURLY_LIMIT = 60;
@@ -386,10 +391,16 @@ export function applyVoiceRateLimit(
   return { allowed: true, kept };
 }
 
+export interface VoiceIngestHooks {
+  /** Override the Gemini title summarizer (tests). Failures must return null. */
+  summarizeTitle?: ItemTitleSummarizer | null;
+}
+
 export async function handleVoiceIngest(
   request: Request,
   store: VoiceIngestStore,
   now = new Date(),
+  hooks?: VoiceIngestHooks,
 ): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: VOICE_CORS_HEADERS });
   if (request.method !== "POST" && request.method !== "GET") {
@@ -451,7 +462,14 @@ export async function handleVoiceIngest(
   }
   await store.saveRateLimit(device.id, limit.kept, now.toISOString());
 
-  const content = voiceTaskContent(parsed.value.notes, parsed.value.location);
+  const sourceText = (parsed.value.notes.trim() || parsed.value.title).trim();
+  const presented = await normalizeItemPresentationAsync({
+    sourceText,
+    title: parsed.value.title,
+    content: parsed.value.notes,
+    summarize: hooks && "summarizeTitle" in hooks ? hooks.summarizeTitle : summarizeItemTitleWithGemini,
+  });
+  const content = voiceTaskContent(presented.content, parsed.value.location);
   const explicit = parsed.value.typeExplicit;
   let tags: string[] = [];
   if (parsed.value.tags.length > 0 || explicit) {
@@ -470,7 +488,7 @@ export async function handleVoiceIngest(
 
   const inserted = await store.insertTask({
     userId: device.userId,
-    title: parsed.value.title,
+    title: presented.title,
     content,
     tags,
     dueAt,

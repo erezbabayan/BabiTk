@@ -101,7 +101,8 @@ import {
   replyWhatsAppSystemQuestion,
 } from "../_shared/whatsapp-system-question-reply.ts";
 import { evaluateCaptureGate } from "../_shared/capture-gate.ts";
-import { parseInboundText, type IngestSourceType, layoutMetadataFromParsed, withContextParsedAt } from "../_shared/inbound-item.ts";
+import { parseInboundText, type IngestSourceType, layoutMetadataFromParsed, withContextParsedAt, presentInboundRows } from "../_shared/inbound-item.ts";
+import { summarizeItemTitleWithGemini } from "../_shared/item-title-gemini.ts";
 import { queueCalendarSync } from "../_shared/google-calendar.ts";
 
 const ASR_FAIL_REPLY =
@@ -962,6 +963,7 @@ async function insertCapturedItem(
   if (rows.length === 0) {
     return null;
   }
+  rows = await presentInboundRows(item.content, rows, summarizeItemTitleWithGemini);
 
   const voiceMeta =
     message.type === "audio"
