@@ -43,7 +43,8 @@ import {
   rememberWhatsAppLastItemIds,
   resolveCaptureChatId,
 } from "./whatsapp-system-question-reply.ts";
-import { parseInboundText, layoutMetadataFromParsed, withContextParsedAt } from "./inbound-item.ts";
+import { parseInboundText, layoutMetadataFromParsed, withContextParsedAt, presentInboundRows } from "./inbound-item.ts";
+import { summarizeItemTitleWithGemini } from "./item-title-gemini.ts";
 import { enrichInboundRows } from "./whatsapp-enrich.ts";
 import type { CaptureRow } from "./proactive-whatsapp.ts";
 import {
@@ -452,9 +453,14 @@ export async function applyVoiceTranscription(
   const voiceCards = parsed
     ? enrichInboundRows(transcribed.content, [parsed as CaptureRow])
     : [];
-  if (voiceCards.length > 1 && row.user_id) {
-    parsed = voiceCards[0];
-    const extras = voiceCards.slice(1);
+  const presentedVoiceCards = await presentInboundRows(
+    transcribed.content,
+    voiceCards,
+    summarizeItemTitleWithGemini,
+  );
+  if (presentedVoiceCards.length > 1 && row.user_id) {
+    parsed = presentedVoiceCards[0];
+    const extras = presentedVoiceCards.slice(1);
     await supabase.from("mindtasker_items").insert(
       extras.map((card, index) => ({
         user_id: row.user_id,
@@ -475,8 +481,8 @@ export async function applyVoiceTranscription(
         last_interacted_at: new Date().toISOString(),
       })),
     );
-  } else if (voiceCards[0]) {
-    parsed = voiceCards[0];
+  } else if (presentedVoiceCards[0]) {
+    parsed = presentedVoiceCards[0];
   }
   const { error: itemError } = await supabase
     .from("mindtasker_items")
@@ -1051,8 +1057,13 @@ export async function ingestRecordedAudio(
   const recordedCards = parsed
     ? enrichInboundRows(transcribed.correctedText, [parsed as CaptureRow])
     : [];
-  const extraRecordedCards = recordedCards.slice(1);
-  if (recordedCards[0]) parsed = recordedCards[0];
+  const presentedRecordedCards = await presentInboundRows(
+    transcribed.correctedText,
+    recordedCards,
+    summarizeItemTitleWithGemini,
+  );
+  const extraRecordedCards = presentedRecordedCards.slice(1);
+  if (presentedRecordedCards[0]) parsed = presentedRecordedCards[0];
   const now = Date.now();
   const { data: source, error: sourceError } = await supabase
     .from("source_materials")
