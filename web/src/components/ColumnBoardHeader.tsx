@@ -6,11 +6,11 @@ function blockHeaderWheel(event: WheelEvent) {
 }
 /** Title row height — shared across boards for subgrid alignment. */
 export const BOARD_HEADER_TITLE_ROW_CLASS =
-  "board-notebook-chrome flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1";
+  "board-notebook-chrome flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1";
 
 /** Action buttons — packed to the inline end (left in RTL); DOM: sort → archive → lists. */
 export const BOARD_HEADER_TOOLBAR_ROW_CLASS =
-  "board-notebook-chrome board-notebook-toolbar mt-1 flex min-h-6 shrink-0 flex-nowrap items-center justify-end gap-x-1.5 overflow-x-auto overflow-y-visible lg:mt-1";
+  "board-notebook-chrome board-notebook-toolbar mt-1 flex min-h-11 shrink-0 flex-nowrap items-center justify-end gap-x-1.5 overflow-x-auto overflow-y-visible lg:mt-1";
 
 /** Search sits on its own row so the field can use the full column width. */
 export const BOARD_HEADER_SEARCH_ROW_CLASS =

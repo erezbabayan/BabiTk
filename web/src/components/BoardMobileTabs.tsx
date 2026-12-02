@@ -46,7 +46,7 @@ export function BoardMobileTabs({ active, onChange, counts }: BoardMobileTabsPro
             role="tab"
             aria-selected={selected}
             onClick={() => onChange(tab)}
-            className={`font-board-tab flex min-h-10 min-w-0 flex-1 items-center justify-center rounded-[10px] border border-t-[3px] px-1 py-2 text-center text-[11px] leading-tight transition ${
+            className={`font-board-tab flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-[10px] border border-t-[3px] px-1 py-2.5 text-center text-[13px] leading-tight transition ${
               tone.base
             } ${selected ? tone.active : ""}`}
           >
