@@ -154,7 +154,7 @@ export function TagFilter({
         title={tagFilterAriaLabel(selected)}
       >
         <NotebookIcon name="filter" size={13} tone={tone === "blue" ? "blue" : tone === "orange" ? "orange" : "slate"} />
-        <span className="max-w-[7rem] truncate">
+        <span className="max-w-[7rem] min-w-0 truncate whitespace-nowrap">
           {selected ? tagFilterTriggerLabel(selected) : idleLabel}
         </span>
       </button>
