@@ -230,13 +230,13 @@ body {
 }
 
 .app-header-nav-link {
-  @apply inline-flex shrink-0 items-center whitespace-nowrap border-0 bg-transparent px-1.5 py-1 text-xs font-medium text-stone-500 transition hover:text-stone-800 sm:px-2 sm:text-sm;
+  @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-0 bg-transparent px-2 py-2 text-sm font-medium text-stone-500 transition hover:text-stone-800 sm:px-2.5;
 }
 
 .system-activity-btn {
   display: inline-flex;
-  height: 2rem;
-  width: 2rem;
+  height: 2.75rem;
+  width: 2.75rem;
   align-items: center;
   justify-content: center;
   border: 0;
@@ -405,26 +405,44 @@ body {
 /* Icon action buttons on item cards — px so tap size stays stable at html 12px */
 .notebook-icon-btn {
   @apply inline-flex shrink-0 items-center justify-center rounded-lg border-0 bg-transparent p-0 transition;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.notebook-icon-btn--labeled {
+  width: auto;
+  height: auto;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px 3px;
+}
+
+.notebook-icon-btn__caption {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  color: #475569;
+  text-align: center;
+}
+
+.notebook-icon-btn--dense {
   width: 36px;
   height: 36px;
   min-width: 36px;
   min-height: 36px;
+  border-radius: 10px;
+  padding: 0;
 }
 
-.notebook-icon-btn--dense {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  border-radius: 8px;
-}
-
-.board-notebook-item--dense .notebook-icon-btn {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  border-radius: 8px;
+.board-notebook-item--dense .notebook-icon-btn,
+.board-notebook-item--squares .notebook-icon-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
 }
 
 /* Card footer — keep every control on one row without overlap */
@@ -432,24 +450,15 @@ body {
   container-type: inline-size;
 }
 
-.board-notebook-item .board-card-actions .notebook-icon-btn {
-  width: min(36px, max(22px, calc((100cqw - 10px) / 6)));
-  height: min(36px, max(22px, calc((100cqw - 10px) / 6)));
-  min-width: 22px;
-  min-height: 22px;
-  max-width: 36px;
-  max-height: 36px;
-}
-
 .board-notebook-item--dense .board-card-actions .notebook-icon-btn,
 .board-notebook-item--squares .board-card-actions .notebook-icon-btn {
-  width: min(28px, max(20px, calc((100cqw - 10px) / 6)));
-  height: min(28px, max(20px, calc((100cqw - 10px) / 6)));
-  min-width: 20px;
-  min-height: 20px;
-  max-width: 28px;
-  max-height: 28px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  max-width: 36px;
+  max-height: 36px;
+  border-radius: 10px;
 }
 
 .notebook-icon-btn:hover {

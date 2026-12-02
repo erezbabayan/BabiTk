@@ -72,6 +72,15 @@ interface ItemCardProps {
   onToggleSelect?: () => void;
 }
 
+function actionCaption(label: string): string | null {
+  if (label === "תיוג") return "תג";
+  if (label.startsWith("הפוך ")) return "סוג";
+  if (label === "תזכורת") return "תזכורת";
+  if (label === "שחזר") return "שחזר";
+  if (label === "בוצע") return "בוצע";
+  return null;
+}
+
 function NotebookActionButton({
   icon,
   label,
@@ -93,6 +102,7 @@ function NotebookActionButton({
   if (reminder) tone = "danger";
   else if (accent) tone = "blue";
   else if (active) tone = "slate";
+  const caption = dense ? null : actionCaption(label);
 
   return (
     <button
@@ -109,11 +119,12 @@ function NotebookActionButton({
       aria-label={label}
       aria-pressed={active || reminder}
       style={{ touchAction: "manipulation" }}
-      className={`${dense ? "notebook-icon-btn notebook-icon-btn--dense" : "notebook-icon-btn"} ${
+      className={`${dense ? "notebook-icon-btn notebook-icon-btn--dense" : "notebook-icon-btn notebook-icon-btn--labeled"} ${
         active ? "notebook-icon-btn--active" : ""
       } ${reminder ? "notebook-icon-btn--reminder" : ""} ${accent ? "notebook-icon-btn--accent" : ""}`}
     >
-      <NotebookIcon name={icon} size={dense ? 16 : 22} tone={tone} />
+      <NotebookIcon name={icon} size={dense ? 16 : 18} tone={tone} />
+      {caption ? <span className="notebook-icon-btn__caption">{caption}</span> : null}
     </button>
   );
 }
@@ -160,11 +171,11 @@ function TaskCheckbox({ onClick, dense = false }: { onClick: () => void; dense?:
         e.stopPropagation();
         onClick();
       }}
-      className="notebook-task-check shrink-0"
+      className={`notebook-task-check shrink-0 ${dense ? "h-9 w-9" : "h-11 w-11"}`}
       title="סמן כבוצע"
       aria-label="סמן כבוצע"
     >
-      <NotebookIcon name="circle" size={dense ? 14 : 18} tone="muted" />
+      <NotebookIcon name="circle" size={dense ? 16 : 22} tone="muted" />
     </button>
   );
 }
@@ -466,17 +477,17 @@ function ItemCardComponent({
                       aria-label={priority ? "הסר עדיפות" : "סמן כעדיפות"}
                       aria-pressed={priority}
                     >
-                      <PriorityStar active={priority} size={isSquares ? 16 : dense ? 16 : 22} />
+                      <PriorityStar active={priority} size={isSquares ? 18 : dense ? 18 : 22} />
                     </button>
                   ) : priority ? (
                     <span
                       className={`flex items-center justify-center ${
-                        isSquares ? "h-7 w-7" : dense ? "h-7 w-7" : "h-9 w-9"
+                        isSquares ? "h-9 w-9" : dense ? "h-9 w-9" : "h-11 w-11"
                       }`}
                       title="עדיפות"
                       aria-label="עדיפות"
                     >
-                      <PriorityStar active size={isSquares ? 16 : dense ? 16 : 22} />
+                      <PriorityStar active size={isSquares ? 18 : dense ? 18 : 22} />
                     </span>
                   ) : null}
                   <SourceIndicator
@@ -508,7 +519,7 @@ function ItemCardComponent({
                   ) : null}
                 </div>
                 {hasActions && !showSource ? (
-                  <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-0.5 overflow-hidden">
+                  <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1 overflow-hidden">
                     {onTagPress ? (
                       <NotebookActionButton
                         icon="tag"

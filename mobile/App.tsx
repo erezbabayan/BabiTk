@@ -818,7 +818,6 @@ function MainAppInner({
         unreadNotifications={unreadNotifications ?? 0}
         onOpenNotifications={() => setNotificationsVisible(true)}
         onOpenSettings={() => setSettingsVisible(true)}
-        onSignOut={onSignOut}
         onLogoPress={goHome}
       />
 
@@ -1156,6 +1155,7 @@ function MainAppInner({
         onClose={() => setSettingsVisible(false)}
         onDataChanged={() => void board.refresh()}
         onUsageChanged={() => void refreshUsage()}
+        onSignOut={onSignOut}
       />
 
       {notificationsEnabled ? (
@@ -1466,6 +1466,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     paddingHorizontal: 4,
+    minHeight: 44,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
@@ -1565,15 +1566,16 @@ const styles = StyleSheet.create({
   },
   taskViewToggle: {
     flexDirection: "row",
-    height: 26,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: "#93c5fd",
-    borderRadius: 6,
+    borderRadius: 8,
     overflow: "hidden",
     backgroundColor: "#ffffff",
   },
   taskViewOption: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
+    minHeight: 44,
     justifyContent: "center",
     backgroundColor: "#ffffff",
   },
@@ -1585,7 +1587,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#dbeafe",
   },
   taskViewText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "600",
     color: "#1d4ed8",
   },

@@ -40,7 +40,7 @@ const CHIPS: Array<{
 /** Date-scope chips shown on every board: today, tomorrow, overdue, and no date. */
 export function DateScopeFilter({ value, onChange }: DateScopeFilterProps) {
   return (
-    <div className="flex shrink-0 flex-nowrap items-center gap-1">
+    <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
       {CHIPS.map((chip) => {
         const active = value === chip.id;
         return (
@@ -49,7 +49,7 @@ export function DateScopeFilter({ value, onChange }: DateScopeFilterProps) {
             type="button"
             data-no-drag-scroll
             onClick={() => onChange(active ? "all" : chip.id)}
-            className={`flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium shadow-sm transition hover:bg-white ${
+            className={`flex min-h-11 shrink-0 items-center rounded-lg border px-3 text-sm font-medium shadow-sm transition hover:bg-white ${
               active ? chip.activeClass : "border-slate-200/80 bg-white/80 text-slate-600"
             }`}
             aria-pressed={active}

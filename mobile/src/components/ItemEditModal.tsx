@@ -216,13 +216,14 @@ export function ItemEditModal({ item, visible, onClose, onSave }: ItemEditModalP
             <DueDateFields value={dueParts} onChange={setDueParts} />
             <View style={styles.checkHeader}>
               <Text style={styles.label}>רשימת משימות</Text>
-              <Pressable onPress={() => setChecklist((rows) => [...rows, newChecklistEntry("")])}>
+              <Pressable hitSlop={6} onPress={() => setChecklist((rows) => [...rows, newChecklistEntry("")])}>
                 <Text style={styles.addCheck}>+ שורה</Text>
               </Pressable>
             </View>
             {checklist.map((entry) => (
               <View key={entry.id} style={styles.checkRow}>
                 <Pressable
+                  hitSlop={4}
                   onPress={() =>
                     setChecklist((rows) =>
                       rows.map((row) =>
@@ -245,6 +246,7 @@ export function ItemEditModal({ item, visible, onClose, onSave }: ItemEditModalP
                   textAlign="right"
                 />
                 <Pressable
+                  hitSlop={4}
                   onPress={() =>
                     setChecklist((rows) => rows.filter((row) => row.id !== entry.id))
                   }
@@ -354,7 +356,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#e2e8f0",
     borderRadius: 10,
-    paddingVertical: 8,
+    paddingVertical: 12,
+    minHeight: 44,
+    justifyContent: "center",
     backgroundColor: "#fff",
   },
   typeChipTask: {
@@ -403,8 +407,10 @@ const styles = StyleSheet.create({
   tagChip: {
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
+    justifyContent: "center",
   },
   tagChipText: {
     fontSize: 12,
@@ -463,32 +469,36 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#cbd5e1",
     borderRadius: 10,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    minHeight: 44,
     alignItems: "center",
+    justifyContent: "center",
   },
-  cancelText: { color: "#475569", fontWeight: "600", fontSize: 13 },
+  cancelText: { color: "#475569", fontWeight: "600", fontSize: 15 },
   save: {
     flex: 1,
     backgroundColor: "#2563eb",
     borderRadius: 10,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    minHeight: 44,
     alignItems: "center",
+    justifyContent: "center",
   },
-  saveText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  saveText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   checkHeader: {
     marginTop: 8,
     flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  addCheck: { color: "#4f46e5", fontWeight: "700", fontSize: 12 },
+  addCheck: { color: "#4f46e5", fontWeight: "700", fontSize: 14, minHeight: 44, textAlignVertical: "center", paddingHorizontal: 8, paddingVertical: 10 },
   checkRow: {
     flexDirection: "row-reverse",
     alignItems: "center",
     gap: 6,
     marginTop: 6,
   },
-  checkMark: { fontSize: 16, color: "#334155" },
+  checkMark: { fontSize: 22, color: "#334155", minWidth: 44, minHeight: 44, textAlign: "center", textAlignVertical: "center", lineHeight: 44 },
   checkInput: { flex: 1, marginTop: 0, paddingVertical: 6 },
-  removeCheck: { fontSize: 18, color: "#94a3b8", paddingHorizontal: 4 },
+  removeCheck: { fontSize: 22, color: "#94a3b8", minWidth: 44, minHeight: 44, textAlign: "center", textAlignVertical: "center", lineHeight: 44 },
 });

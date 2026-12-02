@@ -24,7 +24,6 @@ interface AppTopBarProps {
   unreadNotifications: number;
   onOpenNotifications: () => void;
   onOpenSettings: () => void;
-  onSignOut: () => void;
   onLogoPress: () => void;
 }
 
@@ -40,16 +39,6 @@ function GearIcon() {
   );
 }
 
-function LogoutIcon() {
-  return (
-    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={ICON_COLOR} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <Path d="M16 17l5-5-5-5" />
-      <Path d="M21 12H9" />
-    </Svg>
-  );
-}
-
 /** Main-screen top bar: logo left, actions right; one row from 360dp up. */
 export function AppTopBar({
   topInset,
@@ -61,7 +50,6 @@ export function AppTopBar({
   unreadNotifications,
   onOpenNotifications,
   onOpenSettings,
-  onSignOut,
   onLogoPress,
 }: AppTopBarProps) {
   const { width } = useWindowDimensions();
@@ -130,20 +118,6 @@ export function AppTopBar({
             <Text style={styles.link}>הגדרות</Text>
           )}
         </TouchableOpacity>
-        <TouchableOpacity
-          onPress={onSignOut}
-          accessibilityRole="button"
-          accessibilityLabel="התנתק"
-          hitSlop={HIT}
-        >
-          {compact ? (
-            <View style={styles.iconBtn}>
-              <LogoutIcon />
-            </View>
-          ) : (
-            <Text style={styles.link}>התנתק</Text>
-          )}
-        </TouchableOpacity>
       </View>
     </View>
   );
@@ -174,15 +148,15 @@ const styles = StyleSheet.create({
     direction: "ltr",
     flexShrink: 0,
   },
-  actionsCompact: { gap: 6 },
+  actionsCompact: { gap: 8 },
   iconBtn: {
     position: "relative",
-    width: 28,
-    height: 28,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  bellIcon: { fontSize: 16 },
+  bellIcon: { fontSize: 20 },
   bellBadge: {
     position: "absolute",
     top: -4,
@@ -200,9 +174,9 @@ const styles = StyleSheet.create({
   small: { fontSize: 11 },
   premium: { fontSize: 12, fontWeight: "700", color: "#047857" },
   premiumBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "#ecfdf5",
     borderWidth: 1,
     borderColor: "#a7f3d0",

@@ -137,12 +137,14 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   btn: {
-    borderRadius: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderWidth: 1,
-    minWidth: 72,
+    minWidth: 96,
+    minHeight: 44,
     alignItems: "center",
+    justifyContent: "center",
   },
   btnDefault: {
     backgroundColor: "#1c1917",
@@ -159,11 +161,11 @@ const styles = StyleSheet.create({
   btnConfirmText: {
     color: "#fff",
     fontWeight: "700",
-    fontSize: 12,
+    fontSize: 15,
   },
   btnCancelText: {
     color: "#44403c",
     fontWeight: "600",
-    fontSize: 12,
+    fontSize: 15,
   },
 });

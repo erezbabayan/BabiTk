@@ -17,9 +17,17 @@ describe("mobile app top bar", () => {
   });
 
   it("keeps accessible labels on icon-only actions", () => {
-    for (const label of ["הגדרות", "התנתק", "התראות", "Premium", "חזרה למסך הראשי"]) {
+    for (const label of ["הגדרות", "התראות", "Premium", "חזרה למסך הראשי"]) {
       assert.ok(bar.includes(`accessibilityLabel="${label}"`), `missing label ${label}`);
     }
+    assert.ok(!bar.includes('accessibilityLabel="התנתק"'), "sign-out should not be in the top bar");
+  });
+
+  it("puts sign-out in Settings, not next to Settings in the top bar", () => {
+    const settings = read("mobile/src/components/SettingsScreen.tsx");
+    assert.match(settings, /accessibilityLabel="התנתק"/);
+    assert.match(settings, /onSignOut/);
+    assert.doesNotMatch(bar, /onSignOut/);
   });
 
   it("is used by App.tsx instead of the inline header", () => {
