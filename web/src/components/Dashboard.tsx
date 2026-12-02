@@ -706,7 +706,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
         type="button"
         aria-pressed={selecting}
         onClick={() => (selecting ? exitSelect() : enterSelect(scope))}
-        className={boardToolbarButtonClass(tone)}
+        className={boardToolbarButtonClass(tone, selecting)}
       >
         {selecting ? "סיום" : "בחר"}
       </button>
@@ -984,7 +984,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       exitSelect();
                       setShowArchive(false);
                     }}
-                    className={boardToolbarButtonClass("slate")}
+                    className={boardToolbarButtonClass("slate", true)}
                   >
                     חזור
                   </button>
@@ -1061,7 +1061,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     }}
                     className={boardToolbarButtonClass("slate")}
                   >
-                    {`ארכיון (${inboxArchive.length})`}
+                    {`ארכיון ${inboxArchive.length}`}
                   </button>
                 }
               />
@@ -1220,9 +1220,9 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       exitSelect();
                     }
                   }}
-                  className={boardToolbarButtonClass("blue")}
+                  className={boardToolbarButtonClass("blue", showTasksArchive)}
                 >
-                  {showTasksArchive ? "חזור" : `ארכיון (${taskArchiveCount})`}
+                  {showTasksArchive ? "חזור" : `ארכיון ${taskArchiveCount}`}
                 </button>
               }
               toolbarLeading={
@@ -1374,7 +1374,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       exitSelect();
                       setShowNotesArchive(false);
                     }}
-                    className={boardToolbarButtonClass("orange")}
+                    className={boardToolbarButtonClass("orange", true)}
                   >
                     חזור
                   </button>
@@ -1451,7 +1451,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     }}
                     className={boardToolbarButtonClass("orange")}
                   >
-                    {`ארכיון (${notesArchive.length})`}
+                    {`ארכיון ${notesArchive.length}`}
                   </button>
                 }
               />
