@@ -84,7 +84,7 @@ import { useBoardSearch } from "./src/hooks/useBoardSearch";
 import { useAuth } from "./src/hooks/useAuth";
 import { isDemoMode, isSupabaseConfigured } from "./src/lib/supabase";
 import { BOARD_TAB_LABELS, listViewTitle, emptyListMessage, searchPlaceholder, withItemCount } from "./src/lib/item-actions";
-import { boardToolbarBtn, boardToolbarText } from "./src/lib/board-toolbar";
+import { boardToolbarBtn, boardToolbarBtnActive, boardToolbarText } from "./src/lib/board-toolbar";
 import { applyBoardItemFilters, boardFiltersActive, isUnboundedBoardMatch, type BoardDateFilter } from "./src/lib/filter-items";
 import { parseChecklist, toggleChecklistEntry } from "./src/lib/checklist";
 import { isPriorityItem } from "./src/lib/item-priority";
@@ -608,7 +608,7 @@ function MainAppInner({
       return (
         <View style={styles.tabHeaderActionsRow}>
           <TouchableOpacity
-            style={boardToolbarBtn}
+            style={[boardToolbarBtn, boardToolbarBtnActive(boardTone)]}
             onPress={() => {
               exitSelect();
               setListView("active");
@@ -617,7 +617,7 @@ function MainAppInner({
             <Text style={textStyle}>חזור</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={boardToolbarBtn}
+            style={[boardToolbarBtn, selecting && boardToolbarBtnActive(boardTone)]}
             onPress={() => (selecting ? exitSelect() : enterSelect(selectScope))}
           >
             <Text style={textStyle}>{selecting ? "סיום" : "בחר"}</Text>
@@ -635,10 +635,10 @@ function MainAppInner({
             setListView("archive");
           }}
         >
-          <Text style={textStyle}>ארכיון ({archiveCount})</Text>
+          <Text style={textStyle}>{`ארכיון ${archiveCount}`}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={boardToolbarBtn}
+          style={[boardToolbarBtn, selecting && boardToolbarBtnActive(boardTone)]}
           onPress={() => (selecting ? exitSelect() : enterSelect(selectScope))}
         >
           <Text style={textStyle}>{selecting ? "סיום" : "בחר"}</Text>
@@ -971,9 +971,8 @@ function MainAppInner({
             })}
           </View>
         ) : null}
-        <View style={styles.tabHeaderToolbar}>
+        <View style={styles.tabHeaderSearch}>
           <ColumnSearchBar
-            inline
             value={boardSearch.input}
             onChange={boardSearch.setInput}
             activeQuery={boardSearch.activeQuery}
@@ -983,6 +982,9 @@ function MainAppInner({
             tone={tab === "inbox" ? "slate" : tab === "today" ? "blue" : "orange"}
             loading={boardSearch.loading}
           />
+        </View>
+        <View style={styles.tabHeaderToolbar}>
+          <View style={styles.tabHeaderActions}>{renderAltViewControls()}</View>
           <BoardDateSortButton
             direction={dateSortByTab[tab]}
             onDirectionChange={(direction) =>
@@ -990,7 +992,6 @@ function MainAppInner({
             }
             tone={boardTone}
           />
-          <View style={styles.tabHeaderActions}>{renderAltViewControls()}</View>
         </View>
       </View>
 
@@ -1610,14 +1611,20 @@ const styles = StyleSheet.create({
   tabHeaderListActionsSpacer: {
     flexGrow: 1,
   },
+  tabHeaderSearch: {
+    marginTop: 8,
+    width: "100%",
+    minWidth: 0,
+  },
   tabHeaderToolbar: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
-    rowGap: 8,
-    marginTop: 10,
-    flexWrap: "wrap",
+    justifyContent: "flex-start",
+    gap: 6,
+    marginTop: 8,
+    flexWrap: "nowrap",
+    overflow: "visible",
+    zIndex: 2,
   },
   listBoardTextBtn: {
     flexDirection: "row",
@@ -1630,14 +1637,14 @@ const styles = StyleSheet.create({
   tabHeaderActionsRow: {
     flexDirection: "row-reverse",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
     flexShrink: 0,
   },
   boardFilters: {
     flexShrink: 0,
     paddingHorizontal: BOARD_CHROME_INSET_PX,
-    paddingTop: 2,
-    paddingBottom: 6,
+    paddingTop: 8,
+    paddingBottom: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#e2e8f0",
   },
