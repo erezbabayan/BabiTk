@@ -67,7 +67,7 @@ export function ColumnSearch({
     return (
       <form onSubmit={handleSubmit} className={`relative mb-0 h-[44px] w-full min-w-0 ${SEARCH_FRAME(tone)}`}>
         <span className="column-search-deco" aria-hidden>
-          <NotebookIcon name="leaf" size={9} tone={searchIconTone(tone)} />
+          <NotebookIcon name="leaf" size={16} tone={searchIconTone(tone)} />
         </span>
         <input
           type="search"
@@ -95,7 +95,7 @@ export function ColumnSearch({
       data-babitk-column-search="true"
     >
       <span className="column-search-deco" aria-hidden>
-        <NotebookIcon name="leaf" size={10} tone={searchIconTone(tone)} />
+        <NotebookIcon name="leaf" size={16} tone={searchIconTone(tone)} />
       </span>
       <input
         type="search"

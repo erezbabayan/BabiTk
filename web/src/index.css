@@ -748,7 +748,7 @@ body {
 }
 
 .column-search-deco {
-  @apply pointer-events-none absolute top-1/2 right-1 z-[1] flex h-[1.15rem] w-[1.15rem] -translate-y-1/2 items-center justify-center rounded-sm border border-dashed border-stone-300/75 bg-[#fffefb]/90;
+  @apply pointer-events-none absolute top-1/2 right-1.5 z-[1] flex h-[22px] w-[22px] -translate-y-1/2 items-center justify-center bg-transparent;
 }
 
 /* Notebook tag pills — pastel fill, clear sans label (BabiTk-style) */
