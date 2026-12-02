@@ -1123,7 +1123,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
               titleExtra={
                 todayListView === "active" ? (
                   <div
-                    className="flex h-7 shrink-0 items-stretch divide-x divide-blue-300/90 overflow-hidden rounded-md border border-blue-300/90 bg-white shadow-sm"
+                    className="board-seg shrink-0"
                     role="group"
                     aria-label="תצוגת משימות"
                     data-babitk-task-view-toggle="true"
@@ -1167,11 +1167,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                             key={option.id}
                             type="button"
                             onClick={option.onClick}
-                            className={`inline-flex items-center whitespace-nowrap px-2 text-[11px] font-semibold leading-none ${
-                              active
-                                ? "bg-blue-100 text-blue-800"
-                                : "bg-white text-blue-700 hover:bg-blue-50"
-                            }`}
+                            className={`board-seg-btn${active ? " board-seg--on" : ""}`}
                             title={option.title}
                             aria-label={option.title}
                             aria-pressed={active}
@@ -1238,7 +1234,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
                       setShowTaskLists(true);
                     }}
-                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-blue-300/90 bg-white px-2 text-[11px] font-semibold leading-none text-blue-700 shadow-sm hover:bg-blue-50"
+                    className="board-ghost-link shrink-0"
                     title="הרשימה"
                     aria-label="הרשימה"
                     data-babitk-task-lists-button="true"
