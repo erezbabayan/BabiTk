@@ -10,7 +10,7 @@ export const BOARD_HEADER_TITLE_ROW_CLASS =
 
 /** Action buttons — packed to the inline end (left in RTL); DOM: sort → archive → lists. */
 export const BOARD_HEADER_TOOLBAR_ROW_CLASS =
-  "board-notebook-chrome board-notebook-toolbar mt-1 flex min-h-11 shrink-0 flex-nowrap items-center justify-end gap-x-1.5 overflow-x-auto overflow-y-visible lg:mt-1";
+  "board-notebook-chrome board-notebook-toolbar mt-1 flex min-h-[44px] shrink-0 flex-nowrap items-center justify-end gap-x-1.5 overflow-x-auto overflow-y-visible lg:mt-1";
 
 /** Search sits on its own row so the field can use the full column width. */
 export const BOARD_HEADER_SEARCH_ROW_CLASS =

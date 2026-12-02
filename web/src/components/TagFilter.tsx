@@ -115,12 +115,12 @@ export function TagFilter({ tags, selected, onSelect, userTags = [] }: TagFilter
   }, [open]);
 
   if (tags.length === 0) {
-    return <div className="h-8 shrink-0" aria-hidden data-no-drag-scroll />;
+    return <div className="h-[44px] shrink-0" aria-hidden data-no-drag-scroll />;
   }
 
   return (
     <div
-      className="relative z-[1] h-8 min-w-0"
+      className="relative z-[1] min-h-[44px] min-w-0"
       data-no-drag-scroll
       onWheel={(e) => e.stopPropagation()}
     >
@@ -128,7 +128,7 @@ export function TagFilter({ tags, selected, onSelect, userTags = [] }: TagFilter
         ref={anchorRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className={`flex h-8 w-full min-w-0 items-center justify-between gap-1 overflow-hidden rounded-lg border px-2 text-xs shadow-sm transition hover:bg-white ${
+        className={`flex min-h-[44px] w-full min-w-0 items-center justify-between gap-1 overflow-hidden rounded-lg border px-3 text-sm shadow-sm transition hover:bg-white ${
           selected
             ? "border-orange-300/90 bg-orange-50 text-orange-900"
             : "border-slate-200/80 bg-white/80 text-slate-600"

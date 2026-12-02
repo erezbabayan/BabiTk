@@ -12,7 +12,7 @@ export function PriorityFilter({ active, onToggle }: PriorityFilterProps) {
       type="button"
       data-no-drag-scroll
       onClick={() => onToggle(!active)}
-      className={`flex min-h-11 shrink-0 items-center gap-1 rounded-lg border px-3 text-sm font-medium shadow-sm transition hover:bg-white ${
+      className={`flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border px-3 text-sm font-medium shadow-sm transition hover:bg-white ${
         active
           ? "border-amber-300/90 bg-amber-50 text-amber-800"
           : "border-slate-200/80 bg-white/80 text-slate-600"

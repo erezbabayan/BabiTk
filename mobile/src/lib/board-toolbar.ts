@@ -6,12 +6,13 @@ export const boardToolbarBtn: ViewStyle = {
   borderWidth: 1,
   borderColor: "rgba(203, 213, 225, 0.9)",
   borderRadius: 8,
-  paddingHorizontal: 10,
+  paddingHorizontal: 12,
   paddingVertical: 8,
   backgroundColor: "rgba(255,255,255,0.95)",
   alignItems: "center",
   justifyContent: "center",
   minHeight: 44,
+  flexShrink: 0,
 };
 
 const TOOLBAR_TEXT: Record<BoardToolbarTone, TextStyle> = {
