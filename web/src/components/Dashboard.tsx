@@ -1123,7 +1123,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
               titleExtra={
                 todayListView === "active" ? (
                   <div
-                    className="board-seg shrink-0"
+                    className="board-seg board-seg--blue shrink-0"
                     role="group"
                     aria-label="תצוגת משימות"
                     data-babitk-task-view-toggle="true"
@@ -1234,12 +1234,12 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
                       setShowTaskLists(true);
                     }}
-                    className="board-ghost-link shrink-0"
+                    className={boardToolbarButtonClass("blue")}
                     title="הרשימה"
                     aria-label="הרשימה"
                     data-babitk-task-lists-button="true"
                   >
-                    <ListBoardIcon className="h-3.5 w-3.5" />
+                    <ListBoardIcon className="h-[13px] w-[13px]" />
                     הרשימה
                   </button>
                 ) : null
