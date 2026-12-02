@@ -912,7 +912,7 @@ function MainAppInner({
         <View style={styles.tabHeaderMetaRow}>
           {taskLists.enabled ? (
             <TouchableOpacity
-              style={styles.listBoardGhost}
+              style={[boardToolbarBtn, { flexDirection: "row-reverse" }]}
               onPress={() => {
                 setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
                 setShowTaskLists(true);
@@ -920,8 +920,8 @@ function MainAppInner({
               accessibilityLabel="הרשימה"
               accessibilityRole="button"
             >
-              <ListBoardIcon size={14} color="#64748b" />
-              <Text style={styles.listBoardGhostText}>הרשימה</Text>
+              <ListBoardIcon size={13} color="#1d4ed8" />
+              <Text style={boardToolbarText("blue")}>הרשימה</Text>
             </TouchableOpacity>
           ) : (
             <View />
@@ -1584,35 +1584,36 @@ const styles = StyleSheet.create({
   },
   taskViewToggle: {
     flexDirection: "row",
-    height: 32,
-    minHeight: 32,
-    padding: 2,
+    height: 40,
+    minHeight: 40,
+    padding: 3,
     borderWidth: 1,
-    borderColor: "rgba(203,213,225,0.9)",
+    borderColor: "rgba(203,213,225,0.95)",
     borderRadius: 999,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.72)",
+    backgroundColor: "rgba(255,255,255,0.86)",
     alignSelf: "flex-end",
+    flexShrink: 0,
   },
   taskViewOption: {
-    paddingHorizontal: 9,
-    height: 28,
-    minHeight: 28,
+    paddingHorizontal: 11,
+    height: 34,
+    minHeight: 34,
     justifyContent: "center",
     borderRadius: 999,
     backgroundColor: "transparent",
   },
   taskViewOptionDivider: {},
   taskViewOptionActive: {
-    backgroundColor: "#ffffff",
+    backgroundColor: "#dbeafe",
   },
   taskViewText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "600",
-    color: "#64748b",
+    color: "#1d4ed8",
   },
   taskViewTextActive: {
-    color: "#0f172a",
+    color: "#1e3a8a",
   },
   tabHeaderTitleRow: {
     flexDirection: "row",
@@ -1623,23 +1624,12 @@ const styles = StyleSheet.create({
   },
   tabHeaderMetaRow: {
     flexDirection: "row",
+    flexWrap: "nowrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
-    minHeight: 32,
+    gap: 6,
+    minHeight: 40,
     marginBottom: 2,
-  },
-  listBoardGhost: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    height: 28,
-    paddingHorizontal: 2,
-  },
-  listBoardGhostText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#64748b",
   },
   tabHeaderListActions: {
     flexDirection: "row",
