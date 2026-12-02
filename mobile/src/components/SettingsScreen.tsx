@@ -33,6 +33,13 @@ import {
 
 import babisnapLogo from "../../assets/babisnap-logo.webp";
 import { BabiSnapSettings } from "./BabiSnapSettings";
+import { INSTALLED_BUILD_SHA, runManualUpdateCheck } from "../lib/app-update-check";
+import {
+  APP_UPDATE_MSG_CHECKING,
+  APP_UPDATE_MSG_FAILED,
+  APP_UPDATE_MSG_UP_TO_DATE,
+  shortBuild,
+} from "../lib/app-update";
 import { PhoneLinkScreen } from "./PhoneLinkScreen";
 
 import { ChannelSettingsModal } from "./ChannelSettingsModal";
@@ -147,6 +154,8 @@ export function SettingsScreen({
   const [boardsVisible, setBoardsVisible] = useState(false);
   const [testDataVisible, setTestDataVisible] = useState(false);
   const [hebrewOn, setHebrewOn] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
 
   useEffect(() => {
 
@@ -211,6 +220,23 @@ export function SettingsScreen({
   }
 
 
+
+
+  async function checkForUpdates() {
+    if (updateChecking) return;
+    setUpdateChecking(true);
+    setUpdateMsg(APP_UPDATE_MSG_CHECKING);
+    const result = await runManualUpdateCheck();
+    setUpdateChecking(false);
+    // A newer build opens the «יש גרסה חדשה» dialog by itself.
+    setUpdateMsg(
+      result.status === "latest"
+        ? APP_UPDATE_MSG_UP_TO_DATE
+        : result.status === "update"
+          ? null
+          : APP_UPDATE_MSG_FAILED,
+    );
+  }
 
   async function selectTier(tier: "free" | "premium") {
     const current = summary?.isPremium ? "premium" : "free";
@@ -288,6 +314,21 @@ export function SettingsScreen({
               }}
             />
             <SettingsMenuRow icon="trash" label="סל מחזור" onPress={() => setTrashVisible(true)} />
+
+            <View style={styles.updateBox}>
+              <Text style={styles.updateVersion}>
+                גרסה מותקנת: {INSTALLED_BUILD_SHA ? `build ${shortBuild(INSTALLED_BUILD_SHA)}` : "פיתוח"}
+              </Text>
+              <Pressable
+                style={[styles.updateButton, updateChecking && styles.buttonDisabled]}
+                onPress={() => void checkForUpdates()}
+                disabled={updateChecking}
+                accessibilityRole="button"
+              >
+                <Text style={styles.updateButtonText}>בדוק עדכונים</Text>
+              </Pressable>
+              {updateMsg ? <Text style={styles.updateMsg}>{updateMsg}</Text> : null}
+            </View>
 
             {isDemoMode ? (
               <SettingsMenuRow
@@ -556,6 +597,25 @@ const styles = StyleSheet.create({
 
   rowText: { fontSize: 15, textAlign: "right", color: "#334155" },
   rowLogo: { width: 20, height: 20, borderRadius: 10 },
+  updateBox: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#f1f5f9",
+    gap: 8,
+    alignItems: "flex-end",
+  },
+  updateVersion: { fontSize: 13, color: "#64748b", textAlign: "right" },
+  updateButton: {
+    backgroundColor: "#ecfdf5",
+    borderWidth: 1,
+    borderColor: "#a7f3d0",
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  updateButtonText: { color: "#047857", fontWeight: "800", fontSize: 13 },
+  updateMsg: { fontSize: 13, color: "#334155", textAlign: "right" },
 
   close: { marginTop: 16, alignItems: "center" },
 
