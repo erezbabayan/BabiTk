@@ -1,6 +1,6 @@
+import { useEffect, useRef } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-
-import { SearchLeafDeco } from "./SearchLeafDeco";
+import Svg, { Circle, Path } from "react-native-svg";
 
 type SearchTone = "slate" | "blue" | "orange";
 
@@ -16,12 +16,22 @@ interface ColumnSearchBarProps {
   inline?: boolean;
 }
 
-const TONE: Record<SearchTone, { btn: string; btnText: string; back: string; backText: string; border: string }> =
-  {
-    slate: { btn: "#475569", btnText: "#fff", back: "#fff", backText: "#334155", border: "rgba(148, 163, 184, 0.85)" },
-    blue: { btn: "#3b82f6", btnText: "#fff", back: "#fff", backText: "#1d4ed8", border: "rgba(96, 165, 250, 0.5)" },
-    orange: { btn: "#ea580c", btnText: "#fff", back: "#fff", backText: "#c2410c", border: "rgba(251, 146, 60, 0.5)" },
-  };
+const SEARCH_DEBOUNCE_MS = 300;
+
+const TONE: Record<SearchTone, { border: string; icon: string }> = {
+  slate: { border: "rgba(148, 163, 184, 0.55)", icon: "#94a3b8" },
+  blue: { border: "rgba(96, 165, 250, 0.5)", icon: "#60a5fa" },
+  orange: { border: "rgba(251, 146, 60, 0.5)", icon: "#fb923c" },
+};
+
+function SearchIcon({ color }: { color: string }) {
+  return (
+    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+      <Circle cx="11" cy="11" r="6.5" stroke={color} strokeWidth={2} />
+      <Path d="M16 16l5 5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 export function ColumnSearchBar({
   value,
@@ -32,110 +42,128 @@ export function ColumnSearchBar({
   placeholder,
   tone,
   loading = false,
-  inline = false,
 }: ColumnSearchBarProps) {
-  const isActive = activeQuery.trim().length > 0;
+  const isActive = activeQuery.trim().length > 0 || value.trim().length > 0;
   const colors = TONE[tone];
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onSearchRef = useRef(onSearch);
+  onSearchRef.current = onSearch;
 
-  function handlePrimaryPress() {
-    if (isActive) {
-      onChange("");
-      onClear();
-    } else {
-      onSearch();
+  function cancelTimer() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
   }
 
-  const shellBorder = { borderColor: colors.border };
+  function searchNow() {
+    cancelTimer();
+    onSearchRef.current();
+  }
+
+  function scheduleSearch() {
+    cancelTimer();
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      onSearchRef.current();
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  useEffect(() => () => cancelTimer(), []);
+
+  function handleChange(next: string) {
+    onChange(next);
+    if (next.trim()) {
+      scheduleSearch();
+    } else {
+      cancelTimer();
+    }
+  }
+
+  function handleClear() {
+    cancelTimer();
+    onChange("");
+    onClear();
+  }
 
   return (
-    <View style={[styles.wrap, inline && styles.wrapInline]}>
-      <View style={[styles.inputShell, inline && styles.inputShellInline, shellBorder]}>
-        <Pressable
-          style={[
-            styles.embeddedBtn,
-            {
-              backgroundColor: isActive ? colors.back : colors.btn,
-            },
-            isActive && styles.embeddedBtnOutline,
-          ]}
-          onPress={handlePrimaryPress}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color={isActive ? colors.backText : "#fff"} size="small" />
-          ) : (
-            <Text
-              style={[
-                styles.embeddedBtnText,
-                isActive && { color: colors.backText },
-              ]}
-            >
-              {isActive ? "חזור" : "חפש"}
-            </Text>
-          )}
-        </Pressable>
+    <View style={styles.wrap}>
+      <View style={[styles.inputShell, { borderColor: colors.border }]}>
+        <View style={styles.iconSlot} pointerEvents="none">
+          <SearchIcon color={colors.icon} />
+        </View>
         <TextInput
           style={styles.input}
           placeholder={placeholder}
-          placeholderTextColor="#a8a29e"
+          placeholderTextColor="#94a3b8"
           value={value}
-          onChangeText={onChange}
+          onChangeText={handleChange}
           onSubmitEditing={() => {
-            if (!isActive) onSearch();
+            if (value.trim()) searchNow();
           }}
           returnKeyType="search"
           textAlign="right"
+          accessibilityLabel={placeholder}
         />
-        <View style={styles.decoSlot} pointerEvents="none">
-          <SearchLeafDeco tone={tone} />
-        </View>
+        {loading ? <ActivityIndicator style={styles.spinner} color="#94a3b8" size="small" /> : null}
+        {isActive ? (
+          <Pressable
+            onPress={handleClear}
+            style={styles.clearBtn}
+            accessibilityRole="button"
+            accessibilityLabel="נקה חיפוש"
+            hitSlop={8}
+          >
+            <Text style={styles.clearText}>×</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginBottom: 6 },
-  wrapInline: { marginBottom: 0, flex: 1.65, minWidth: 148, minHeight: 0, alignSelf: "stretch" },
-  inputShell: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderRadius: 10,
-    backgroundColor: "#fffefb",
-    overflow: "hidden",
-    minHeight: 44,
-  },
-  inputShellInline: {
-    flex: 1,
+  wrap: {
+    marginBottom: 0,
     width: "100%",
+    minWidth: 0,
   },
-  embeddedBtn: {
-    justifyContent: "center",
+  inputShell: {
+    flexDirection: "row-reverse",
     alignItems: "center",
-    paddingHorizontal: 12,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: "rgba(120, 113, 108, 0.25)",
-    minWidth: 48,
+    borderWidth: 1,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,254,251,0.9)",
+    overflow: "hidden",
+    height: 38,
+    minHeight: 38,
   },
-  embeddedBtnOutline: {},
-  embeddedBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  iconSlot: {
+    width: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   input: {
     flex: 1,
     minWidth: 0,
-    paddingLeft: 6,
-    paddingRight: 4,
-    paddingVertical: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 0,
     fontSize: 13,
+    color: "#334155",
     backgroundColor: "transparent",
   },
-  decoSlot: {
-    justifyContent: "center",
-    alignItems: "center",
-    paddingRight: 4,
-    paddingLeft: 2,
+  spinner: {
+    marginHorizontal: 4,
   },
-  disabled: { opacity: 0.5 },
+  clearBtn: {
+    width: 28,
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clearText: {
+    fontSize: 16,
+    color: "#94a3b8",
+    lineHeight: 18,
+  },
 });
