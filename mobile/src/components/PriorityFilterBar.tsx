@@ -16,8 +16,8 @@ export function PriorityFilterBar({ active, onToggle }: PriorityFilterBarProps) 
       accessibilityLabel="סינון עדיפות"
     >
       <View style={styles.row}>
-        <PriorityStar active={active} size={14} />
-        <Text style={[styles.chipText, active && styles.chipTextActive]}>עדיפות</Text>
+        <PriorityStar active={active} size={12} />
+        <Text style={[styles.chipText, active && styles.chipTextActive]}>עדיפויות</Text>
       </View>
     </Pressable>
   );
@@ -25,20 +25,20 @@ export function PriorityFilterBar({ active, onToggle }: PriorityFilterBarProps) 
 
 const styles = StyleSheet.create({
   chip: {
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#e2e8f0",
-    backgroundColor: "rgba(255,255,255,0.85)",
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    minHeight: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(226,232,240,0.95)",
+    backgroundColor: "rgba(255,255,255,0.78)",
+    paddingHorizontal: 11,
+    height: 32,
+    minHeight: 32,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
   chipActive: {
-    borderColor: "#fcd34d",
-    backgroundColor: "#fffbeb",
+    borderColor: "#fdba74",
+    backgroundColor: "#fff7ed",
   },
   row: {
     flexDirection: "row-reverse",
@@ -46,11 +46,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   chipText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
     color: "#64748b",
   },
   chipTextActive: {
-    color: "#b45309",
+    color: "#9a3412",
   },
 });

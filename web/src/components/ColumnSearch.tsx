@@ -1,31 +1,9 @@
-import type { FormEvent } from "react";
-import { NotebookIcon, type NotebookIconTone } from "./NotebookIcons";
+import { useEffect, useRef, type FormEvent } from "react";
 
 /** Logo order: orange → blue → slate */
 export type ColumnSearchTone = "orange" | "blue" | "slate";
 
-function searchIconTone(tone: ColumnSearchTone): NotebookIconTone {
-  if (tone === "slate") return "neutral";
-  return tone;
-}
-
-const BUTTON_TONE: Record<ColumnSearchTone, string> = {
-  orange: "bg-orange-500 text-white hover:bg-orange-600",
-  blue: "bg-blue-500 text-white hover:bg-blue-600",
-  slate: "bg-slate-600 text-white hover:bg-slate-700",
-};
-
-const BACK_BUTTON_TONE: Record<ColumnSearchTone, string> = {
-  orange: "border border-orange-300 bg-white text-orange-700 hover:bg-orange-50",
-  blue: "border border-blue-300 bg-white text-blue-700 hover:bg-blue-50",
-  slate: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
-};
-
-const EMBEDDED_BTN =
-  "!absolute !left-0 !top-0 !bottom-0 !min-w-[44px] !rounded-none !border-0 !border-r !border-stone-200/80 !px-3 !py-0 !text-sm !font-semibold !leading-none";
-
-const SEARCH_FRAME = (tone: ColumnSearchTone) =>
-  `column-search-frame column-search-frame--${tone} overflow-hidden`;
+const SEARCH_DEBOUNCE_MS = 300;
 
 interface ColumnSearchProps {
   value: string;
@@ -39,6 +17,15 @@ interface ColumnSearchProps {
   inline?: boolean;
 }
 
+function SearchIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" />
+      <path d="M16 16l5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function ColumnSearch({
   value,
   onChange,
@@ -50,68 +37,85 @@ export function ColumnSearch({
   loading = false,
   inline = false,
 }: ColumnSearchProps) {
-  const isActive = activeQuery.trim().length > 0;
-  const submitClass = isActive ? BACK_BUTTON_TONE[tone] : BUTTON_TONE[tone];
+  const isActive = activeQuery.trim().length > 0 || value.trim().length > 0;
+  const timerRef = useRef<number | null>(null);
+  const onSearchRef = useRef(onSearch);
+  onSearchRef.current = onSearch;
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (isActive) {
-      onChange("");
-      onClear();
-    } else {
-      onSearch();
+  function cancelTimer() {
+    if (timerRef.current != null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
   }
 
-  if (inline) {
-    return (
-      <form onSubmit={handleSubmit} className={`relative mb-0 h-[44px] w-full min-w-0 ${SEARCH_FRAME(tone)}`}>
-        <span className="column-search-deco" aria-hidden>
-          <NotebookIcon name="leaf" size={16} tone={searchIconTone(tone)} />
-        </span>
-        <input
-          type="search"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          className="w-full !rounded-none !border-0 !bg-transparent !py-0.5 !pr-8 !pl-[3.25rem] !text-sm !leading-tight shadow-none"
-          dir="rtl"
-        />
-        <button
-          type="submit"
-          disabled={loading}
-          className={`${EMBEDDED_BTN} disabled:opacity-50 ${submitClass}`}
-        >
-          {loading ? "..." : isActive ? "חזור" : "חפש"}
-        </button>
-      </form>
-    );
+  function searchNow() {
+    cancelTimer();
+    onSearchRef.current();
+  }
+
+  function scheduleSearch() {
+    cancelTimer();
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      onSearchRef.current();
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  useEffect(() => () => cancelTimer(), []);
+
+  function handleChange(next: string) {
+    onChange(next);
+    if (next.trim()) {
+      scheduleSearch();
+    } else {
+      cancelTimer();
+    }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (value.trim()) {
+      searchNow();
+    } else if (isActive) {
+      onClear();
+    }
+  }
+
+  function handleClear() {
+    cancelTimer();
+    onChange("");
+    onClear();
   }
 
   return (
     <form
       onSubmit={handleSubmit}
-      className={`relative mb-0 flex h-[44px] min-h-[44px] w-full min-w-0 items-stretch ${SEARCH_FRAME(tone)}`}
+      className={`board-search board-search--${tone} relative mb-0 w-full min-w-0 ${inline ? "" : ""}`}
       data-babitk-column-search="true"
     >
-      <span className="column-search-deco" aria-hidden>
-        <NotebookIcon name="leaf" size={16} tone={searchIconTone(tone)} />
+      <span className="board-search-icon" aria-hidden>
+        <SearchIcon />
       </span>
       <input
         type="search"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => handleChange(e.target.value)}
         placeholder={placeholder}
-        className="min-w-0 flex-1 !rounded-none !border-0 !bg-transparent py-1 !pr-8 !pl-2 text-sm shadow-none"
+        className="board-search-input"
         dir="rtl"
+        aria-label={placeholder}
       />
-      <button
-        type="submit"
-        disabled={loading}
-        className={`shrink-0 !min-w-[44px] !rounded-none border-l border-stone-200/80 px-3 text-sm font-semibold disabled:opacity-50 ${submitClass}`}
-      >
-        {loading ? "..." : isActive ? "חזור" : "חפש"}
-      </button>
+      {loading ? (
+        <span className="board-search-spinner" aria-hidden>
+          …
+        </span>
+      ) : null}
+      {isActive ? (
+        <button type="button" className="board-search-clear" onClick={handleClear} aria-label="נקה חיפוש">
+          ×
+        </button>
+      ) : null}
     </form>
   );
 }

@@ -8,12 +8,6 @@ interface BoardDateSortButtonProps {
   tone?: BoardToolbarTone;
 }
 
-const activeToneClasses: Record<BoardToolbarTone, string> = {
-  slate: "bg-slate-100 font-semibold",
-  blue: "bg-blue-100/80 font-semibold",
-  orange: "bg-orange-100/80 font-semibold",
-};
-
 function sortTitle(direction: BoardDateSortDirection): string {
   if (direction === "asc") return "מיון לפי תאריך: ישן → חדש";
   if (direction === "desc") return "מיון לפי תאריך: חדש → ישן";
@@ -25,6 +19,7 @@ export function BoardDateSortButton({
   onDirectionChange,
   tone = "slate",
 }: BoardDateSortButtonProps) {
+  const iconTone = tone === "blue" ? "blue" : tone === "orange" ? "orange" : "slate";
   return (
     <button
       type="button"
@@ -32,12 +27,10 @@ export function BoardDateSortButton({
       title={sortTitle(direction)}
       aria-pressed={direction !== null}
       aria-label={sortTitle(direction)}
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${boardToolbarButtonClass(tone)} ${
-        direction ? activeToneClasses[tone] : ""
-      }`}
+      className={boardToolbarButtonClass(tone, direction !== null)}
     >
-      <NotebookIcon name="sort" size={12} tone={tone === "blue" ? "blue" : tone === "orange" ? "orange" : "slate"} />
-      <span className="whitespace-nowrap">לפי תאריך</span>
+      <NotebookIcon name="sort" size={13} tone={iconTone} />
+      <span>תאריך</span>
     </button>
   );
 }

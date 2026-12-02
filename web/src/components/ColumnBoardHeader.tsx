@@ -8,13 +8,15 @@ function blockHeaderWheel(event: WheelEvent) {
 export const BOARD_HEADER_TITLE_ROW_CLASS =
   "board-notebook-chrome flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1";
 
-/** Action buttons — packed to the inline end (left in RTL); DOM: sort → archive → lists. */
+/** Meta row: view toggle + «הרשימה», under the title and above search. */
+export const BOARD_HEADER_META_ROW_CLASS = "board-meta-row mt-1";
+
+/** Compact pill actions in a single non-wrapping row. */
 export const BOARD_HEADER_TOOLBAR_ROW_CLASS =
-  "board-notebook-chrome board-notebook-toolbar mt-1 flex min-h-[44px] shrink-0 flex-nowrap items-center justify-end gap-x-1.5 overflow-x-auto overflow-y-visible lg:mt-1";
+  "board-notebook-chrome board-notebook-toolbar board-pill-row mt-1";
 
 /** Search sits on its own row so the field can use the full column width. */
-export const BOARD_HEADER_SEARCH_ROW_CLASS =
-  "board-notebook-chrome mt-1.5 mb-2 min-w-0 w-full";
+export const BOARD_HEADER_SEARCH_ROW_CLASS = "board-notebook-chrome mt-1 min-w-0 w-full";
 
 interface ColumnBoardHeaderProps {
   title: string;
@@ -24,14 +26,18 @@ interface ColumnBoardHeaderProps {
   notebookLayout?: boolean;
   /** Visual left in RTL — far side of the title row. */
   titleTrailing?: ReactNode;
-  /** Sits next to the title (right in RTL), opposite the trailing controls. */
+  /** Sits in the meta row, opposite «הרשימה». */
   titleExtra?: ReactNode;
   dateSort?: ReactNode;
   search?: ReactNode;
   toolbarExtra?: ReactNode;
   action?: ReactNode;
-  /** Visual left of the toolbar row in RTL (last in DOM with justify-end). */
+  /** Visual left of the meta row in RTL («הרשימה»). */
   toolbarLeading?: ReactNode;
+  /** Overflow / tag-filter pill at the end of the action row. */
+  toolbarOverflow?: ReactNode;
+  /** Optional filter chips rendered under the action row, inside the chrome. */
+  filters?: ReactNode;
 }
 
 export function ColumnBoardHeader({
@@ -45,11 +51,14 @@ export function ColumnBoardHeader({
   toolbarExtra,
   action,
   toolbarLeading,
+  toolbarOverflow,
+  filters,
 }: ColumnBoardHeaderProps) {
-  const hasActions = Boolean(dateSort || toolbarExtra || action || toolbarLeading);
+  const hasMeta = Boolean(titleExtra || toolbarLeading);
+  const hasActions = Boolean(action || toolbarExtra || dateSort || toolbarOverflow);
 
   return (
-    <header data-no-drag-scroll className="overflow-visible pt-0.5">
+    <header data-no-drag-scroll className="board-toolbar-chrome overflow-visible pt-0.5">
       <div
         className={`${BOARD_HEADER_TITLE_ROW_CLASS} overflow-visible`}
         data-no-drag-scroll
@@ -63,37 +72,29 @@ export function ColumnBoardHeader({
           >
             {title}
           </h2>
-          {titleExtra ? (
-            <div className="relative z-[4] shrink-0" data-babitk-header-slot="title">
-              {titleExtra}
-            </div>
-          ) : null}
         </div>
         {titleTrailing ? (
-          <div
-            className="relative z-[4] max-w-full shrink-0"
-            data-babitk-header-slot="start"
-          >
+          <div className="relative z-[4] max-w-full shrink-0" data-babitk-header-slot="start">
             {titleTrailing}
           </div>
         ) : null}
       </div>
-      {hasActions ? (
+      {hasMeta ? (
         <div
           data-no-drag-scroll
+          data-babitk-header-slot="meta"
           onWheel={blockHeaderWheel}
-          className={`${BOARD_HEADER_TOOLBAR_ROW_CLASS} relative z-[3]`}
+          className={BOARD_HEADER_META_ROW_CLASS}
         >
-          {dateSort ? <div className="shrink-0">{dateSort}</div> : null}
-          {toolbarExtra ? <div className="shrink-0">{toolbarExtra}</div> : null}
-          {action ? (
-            <div className="flex shrink-0 items-center gap-1">{action}</div>
-          ) : null}
+          {titleExtra ? (
+            <div className="relative z-[4] shrink-0" data-babitk-header-slot="title">
+              {titleExtra}
+            </div>
+          ) : (
+            <span />
+          )}
           {toolbarLeading ? (
-            <div
-              className="relative z-[4] shrink-0"
-              data-babitk-header-slot="toolbar-start"
-            >
+            <div className="relative z-[4] shrink-0" data-babitk-header-slot="toolbar-start">
               {toolbarLeading}
             </div>
           ) : null}
@@ -107,6 +108,23 @@ export function ColumnBoardHeader({
           className={BOARD_HEADER_SEARCH_ROW_CLASS}
         >
           {search}
+        </div>
+      ) : null}
+      {hasActions ? (
+        <div
+          data-no-drag-scroll
+          onWheel={blockHeaderWheel}
+          className={`${BOARD_HEADER_TOOLBAR_ROW_CLASS} relative z-[3]`}
+        >
+          {action ? <div className="flex shrink-0 items-center gap-1">{action}</div> : null}
+          {toolbarExtra ? <div className="shrink-0">{toolbarExtra}</div> : null}
+          {dateSort ? <div className="shrink-0">{dateSort}</div> : null}
+          {toolbarOverflow ? <div className="shrink-0">{toolbarOverflow}</div> : null}
+        </div>
+      ) : null}
+      {filters ? (
+        <div data-no-drag-scroll data-babitk-header-slot="filters" onWheel={blockHeaderWheel}>
+          {filters}
         </div>
       ) : null}
     </header>

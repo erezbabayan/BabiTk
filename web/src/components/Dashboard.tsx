@@ -400,31 +400,34 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
 
   function renderBoardFilters(board: DashboardColumn) {
     return (
-      <div
-        className="board-notebook-chrome flex min-h-8 flex-nowrap items-center gap-2 overflow-x-auto"
-        data-board-filters={board}
-      >
-        <DateScopeFilter
-          value={dateFilterByBoard[board]}
-          onChange={(value) =>
-            setDateFilterByBoard((current) => ({ ...current, [board]: value }))
-          }
-        />
-        <PriorityFilter
-          active={priorityOnlyByBoard[board]}
-          onToggle={(active) =>
-            setPriorityOnlyByBoard((current) => ({ ...current, [board]: active }))
-          }
-        />
-        <div className="min-w-[6.5rem] flex-1">
-          <TagFilter
-            tags={filterTags}
-            selected={tagByBoard[board]}
-            onSelect={(tag) => setTagByBoard((current) => ({ ...current, [board]: tag }))}
-            userTags={userTags}
+      <div className="board-chips-wrap" data-board-filters={board}>
+        <div className="board-chips">
+          <DateScopeFilter
+            value={dateFilterByBoard[board]}
+            onChange={(value) =>
+              setDateFilterByBoard((current) => ({ ...current, [board]: value }))
+            }
+          />
+          <PriorityFilter
+            active={priorityOnlyByBoard[board]}
+            onToggle={(active) =>
+              setPriorityOnlyByBoard((current) => ({ ...current, [board]: active }))
+            }
           />
         </div>
       </div>
+    );
+  }
+
+  function renderTagOverflow(board: DashboardColumn, tone: BoardToolbarTone) {
+    return (
+      <TagFilter
+        tags={filterTags}
+        selected={tagByBoard[board]}
+        onSelect={(tag) => setTagByBoard((current) => ({ ...current, [board]: tag }))}
+        userTags={userTags}
+        tone={tone}
+      />
     );
   }
 
@@ -706,7 +709,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
         type="button"
         aria-pressed={selecting}
         onClick={() => (selecting ? exitSelect() : enterSelect(scope))}
-        className={boardToolbarButtonClass(tone)}
+        className={boardToolbarButtonClass(tone, selecting)}
       >
         {selecting ? "סיום" : "בחר"}
       </button>
@@ -984,13 +987,14 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       exitSelect();
                       setShowArchive(false);
                     }}
-                    className={boardToolbarButtonClass("slate")}
+                    className={boardToolbarButtonClass("slate", true)}
                   >
                     חזור
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("inbox", "slate")}
+                filters={renderBoardFilters("inbox")}
               />
-              {renderBoardFilters("inbox")}
               {renderBulkBar("inbox-archive", filteredInboxArchive, "slate")}
               <ColumnDropZone
                 column="inbox"
@@ -1061,11 +1065,12 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     }}
                     className={boardToolbarButtonClass("slate")}
                   >
-                    {`ארכיון (${inboxArchive.length})`}
+                    {`ארכיון ${inboxArchive.length}`}
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("inbox", "slate")}
+                filters={renderBoardFilters("inbox")}
               />
-              {renderBoardFilters("inbox")}
               {renderBulkBar("inbox-active", filteredInbox, "slate")}
               <ColumnDropZone
                 column="inbox"
@@ -1118,7 +1123,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
               titleExtra={
                 todayListView === "active" ? (
                   <div
-                    className="flex h-7 shrink-0 items-stretch divide-x divide-blue-300/90 overflow-hidden rounded-md border border-blue-300/90 bg-white shadow-sm"
+                    className="board-seg board-seg--blue shrink-0"
                     role="group"
                     aria-label="תצוגת משימות"
                     data-babitk-task-view-toggle="true"
@@ -1162,11 +1167,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                             key={option.id}
                             type="button"
                             onClick={option.onClick}
-                            className={`inline-flex items-center whitespace-nowrap px-2 text-[11px] font-semibold leading-none ${
-                              active
-                                ? "bg-blue-100 text-blue-800"
-                                : "bg-white text-blue-700 hover:bg-blue-50"
-                            }`}
+                            className={`board-seg-btn${active ? " board-seg--on" : ""}`}
                             title={option.title}
                             aria-label={option.title}
                             aria-pressed={active}
@@ -1220,9 +1221,9 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       exitSelect();
                     }
                   }}
-                  className={boardToolbarButtonClass("blue")}
+                  className={boardToolbarButtonClass("blue", showTasksArchive)}
                 >
-                  {showTasksArchive ? "חזור" : `ארכיון (${taskArchiveCount})`}
+                  {showTasksArchive ? "חזור" : `ארכיון ${taskArchiveCount}`}
                 </button>
               }
               toolbarLeading={
@@ -1233,18 +1234,19 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
                       setShowTaskLists(true);
                     }}
-                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-blue-300/90 bg-white px-2 text-[11px] font-semibold leading-none text-blue-700 shadow-sm hover:bg-blue-50"
+                    className={boardToolbarButtonClass("blue")}
                     title="הרשימה"
                     aria-label="הרשימה"
                     data-babitk-task-lists-button="true"
                   >
-                    <ListBoardIcon className="h-3.5 w-3.5" />
+                    <ListBoardIcon className="h-[13px] w-[13px]" />
                     הרשימה
                   </button>
                 ) : null
               }
+              toolbarOverflow={renderTagOverflow("today", "blue")}
+              filters={renderBoardFilters("today")}
             />
-            {renderBoardFilters("today")}
             {showTaskCalendar && todayListView === "active" ? null : renderBulkBar(
               todayListView === "archive" ? "today-archive" : "today-active",
               todayListView === "archive" ? filteredTasksArchive : filteredTodayTasks,
@@ -1374,13 +1376,14 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                       exitSelect();
                       setShowNotesArchive(false);
                     }}
-                    className={boardToolbarButtonClass("orange")}
+                    className={boardToolbarButtonClass("orange", true)}
                   >
                     חזור
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("notes", "orange")}
+                filters={renderBoardFilters("notes")}
               />
-              {renderBoardFilters("notes")}
               {renderBulkBar("notes-archive", filteredNotesArchive, "orange")}
               <ColumnDropZone
                 column="notes"
@@ -1451,11 +1454,12 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     }}
                     className={boardToolbarButtonClass("orange")}
                   >
-                    {`ארכיון (${notesArchive.length})`}
+                    {`ארכיון ${notesArchive.length}`}
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("notes", "orange")}
+                filters={renderBoardFilters("notes")}
               />
-              {renderBoardFilters("notes")}
               {renderBulkBar("notes-active", filteredNotes, "orange")}
               <ColumnDropZone
                 column="notes"

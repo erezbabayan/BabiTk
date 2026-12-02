@@ -4,12 +4,14 @@ import { rtlDropdownPlacement } from "../lib/dropdown-position";
 import { colorForTag, formatTagLabel, type UserTag } from "../lib/tags";
 import { TagChip } from "./TagChip";
 import { NotebookIcon } from "./NotebookIcons";
+import { boardToolbarBtn, boardToolbarBtnActive, boardToolbarText, type BoardToolbarTone } from "../lib/board-toolbar";
 
 interface TagFilterBarProps {
   tags: string[];
   selected: string | null;
   onSelect: (tag: string | null) => void;
   userTags?: UserTag[];
+  tone?: BoardToolbarTone;
 }
 
 export function TagFilterBar({
@@ -17,6 +19,7 @@ export function TagFilterBar({
   selected,
   onSelect,
   userTags = [],
+  tone = "slate",
 }: TagFilterBarProps) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<{ left: number; width: number } | null>(null);
@@ -43,19 +46,18 @@ export function TagFilterBar({
   return (
     <View ref={wrapRef} style={styles.wrap}>
       <Pressable
-        style={[styles.toggle, selected ? styles.toggleOn : null]}
+        style={[boardToolbarBtn, selected || open ? boardToolbarBtnActive(tone) : null]}
         onPress={toggleOpen}
         hitSlop={10}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
         <View style={styles.toggleLeft}>
-          <NotebookIcon name="filter" size={13} tone="orange" />
-          <Text style={styles.toggleText} numberOfLines={1} ellipsizeMode="tail">
-            {selected ? formatTagLabel(selected) : "סינון"}
+          <NotebookIcon name="filter" size={13} tone={tone === "blue" ? "blue" : tone === "orange" ? "orange" : "slate"} />
+          <Text style={[boardToolbarText(tone), styles.toggleText]} numberOfLines={1} ellipsizeMode="tail">
+            {selected ? formatTagLabel(selected) : "עוד"}
           </Text>
         </View>
-        <NotebookIcon name={open ? "chevronUp" : "chevronDown"} size={13} tone="muted" />
       </Pressable>
 
       {open ? (
@@ -103,29 +105,10 @@ export function TagFilterBar({
 
 const styles = StyleSheet.create({
   wrap: {
-    flex: 1,
-    minWidth: 0,
+    flexShrink: 0,
     marginBottom: 0,
     position: "relative",
-    zIndex: 1,
-  },
-  toggle: {
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    justifyContent: "space-between",
-    overflow: "hidden",
-    minHeight: 44,
-    height: 44,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    borderRadius: 8,
-    backgroundColor: "#fff",
-    paddingHorizontal: 8,
-    gap: 6,
-  },
-  toggleOn: {
-    borderColor: "#fdba74",
-    backgroundColor: "#fff7ed",
+    zIndex: 8,
   },
   toggleLeft: {
     flexDirection: "row-reverse",
