@@ -32,11 +32,9 @@ export type ReminderActionButton = {
   identifier: string;
   buttonTitle: string;
   /**
-   * true: the tap brings BabiTk to the foreground and the write runs in the
-   * live app. With false, Android delivers the tap to a short-lived broadcast;
-   * once it returns the backgrounded app is frozen / loses network, so the
-   * Supabase write was cut off mid-way (seen in prod: the read reached the
-   * server, the update never did, the notification stayed).
+   * «בוצע» is false: the write is one short PATCH plus a delayed safety
+   * notification if it does not confirm (see reminder-done-fallback.ts).
+   * Snooze stays true — it still does a read-then-write, the #243 cut-off risk.
    */
   opensAppToForeground: boolean;
 };
@@ -44,7 +42,7 @@ export type ReminderActionButton = {
 const DONE_BUTTON: ReminderActionButton = {
   identifier: REMINDER_ACTION_DONE,
   buttonTitle: "בוצע",
-  opensAppToForeground: true,
+  opensAppToForeground: false,
 };
 const HOUR_BUTTON: ReminderActionButton = {
   identifier: REMINDER_ACTION_SNOOZE_HOUR,

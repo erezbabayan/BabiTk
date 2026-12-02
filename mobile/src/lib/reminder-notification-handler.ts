@@ -1,14 +1,12 @@
 /**
  * Action buttons on item reminder notifications (Android).
  *
- * The buttons bring the app to the foreground (opensAppToForeground: true, see
- * ReminderActionButton) so the Supabase write runs in a live process:
- * - addNotificationResponseReceivedListener / last response (cold start) in App
- * - the expo-task-manager task below also runs for taps while not foreground.
- *   Both paths share `handled`, and "done" is a conditional update, so a double
- *   delivery is harmless. Defined at module scope so a headless run registers it.
- * Writes go through the signed-in Supabase client (RLS: own rows only), same as
- * the board's completeTask/snoozeTask.
+ * «בוצע» does not open the app (opensAppToForeground: false). The write is one
+ * short PATCH, and a delayed local notice is the safety net if the process is
+ * frozen mid-update (#243). Snooze buttons still open the app (read-then-write).
+ * The live-app listener and the headless task share `handled`. Defined at
+ * module scope so a killed-app run registers the task. Writes use the signed-in
+ * Supabase client (RLS: own rows only).
  */
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
@@ -17,6 +15,15 @@ import * as TaskManager from "expo-task-manager";
 import { requireSupabase, isSupabaseConfigured } from "./supabase";
 import { isWidgetRefreshPushPayload } from "../widget/widget-push";
 import { ANDROID_REMINDER_CHANNEL_ID, ensureAndroidReminderChannel } from "./local-notifications";
+import {
+  buildReminderDoneFallbackNotification,
+  reminderDoneFallbackAfterWrite,
+  reminderDoneWriteOutcomeFromError,
+  REMINDER_DONE_FALLBACK_DELAY_SECONDS,
+  REMINDER_DONE_WRITE_TIMEOUT_MS,
+  withDeadline,
+  type ReminderDoneWriteOutcome,
+} from "./reminder-done-fallback";
 import {
   buildReminderActionPatch,
   buildReminderDonePatch,
@@ -89,6 +96,62 @@ async function applyReminderAction(
   return true;
 }
 
+async function scheduleReminderDoneFallback(itemId: string): Promise<void> {
+  if (Platform.OS === "android") await ensureAndroidReminderChannel();
+  const notice = buildReminderDoneFallbackNotification(itemId);
+  await Notifications.scheduleNotificationAsync({
+    identifier: notice.identifier,
+    content: {
+      title: notice.title,
+      body: notice.body,
+      data: notice.data,
+      sound: true,
+      ...(Platform.OS === "android"
+        ? { priority: Notifications.AndroidNotificationPriority.HIGH }
+        : {}),
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: REMINDER_DONE_FALLBACK_DELAY_SECONDS,
+      repeats: false,
+      ...(Platform.OS === "android" ? { channelId: ANDROID_REMINDER_CHANNEL_ID } : {}),
+    },
+  });
+}
+
+async function cancelReminderDoneFallback(itemId: string): Promise<void> {
+  const identifier = buildReminderDoneFallbackNotification(itemId).identifier;
+  await Notifications.cancelScheduledNotificationAsync(identifier).catch(() => undefined);
+  await Notifications.dismissNotificationAsync(identifier).catch(() => undefined);
+}
+
+async function presentReminderDoneFallbackNow(itemId: string): Promise<void> {
+  await cancelReminderDoneFallback(itemId);
+  if (Platform.OS === "android") await ensureAndroidReminderChannel();
+  const notice = buildReminderDoneFallbackNotification(itemId);
+  await Notifications.scheduleNotificationAsync({
+    identifier: notice.identifier,
+    content: {
+      title: notice.title,
+      body: notice.body,
+      data: notice.data,
+      sound: true,
+      ...(Platform.OS === "android"
+        ? { priority: Notifications.AndroidNotificationPriority.HIGH }
+        : {}),
+    },
+    trigger: Platform.OS === "android" ? { channelId: ANDROID_REMINDER_CHANNEL_ID } : null,
+  });
+}
+
+async function finishReminderDoneWrite(itemId: string, outcome: ReminderDoneWriteOutcome): Promise<void> {
+  if (reminderDoneFallbackAfterWrite(outcome) === "cancel") {
+    await cancelReminderDoneFallback(itemId);
+    return;
+  }
+  await presentReminderDoneFallbackNow(itemId);
+}
+
 /**
  * Handle a button tap. Returns true when the response was a reminder button
  * (handled here), false for body taps and unrelated notifications.
@@ -105,19 +168,34 @@ export async function handleReminderActionResponse(
   // The listener and the background task can both see one tap while the app is alive.
   if (handled.has(key)) return true;
   handled.add(key);
-  // Dismiss first: immediate feedback for the tap, even if the network is slow.
+  if (action === "done") {
+    // Schedule the safety notice first so it still fires if the process dies mid-write.
+    await scheduleReminderDoneFallback(itemId).catch(() => undefined);
+  }
+  // Dismiss the reminder immediately so the tap feels done.
   await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
     () => undefined,
   );
   try {
-    const applied = await applyReminderAction(itemId, action);
+    const applied =
+      action === "done"
+        ? await withDeadline(applyReminderAction(itemId, action), REMINDER_DONE_WRITE_TIMEOUT_MS)
+        : await applyReminderAction(itemId, action);
     if (!applied) console.warn("[reminder-action] no change:", action);
+    if (action === "done") {
+      await finishReminderDoneWrite(itemId, applied ? "applied" : "no_change");
+    }
   } catch (error) {
     handled.delete(key);
     console.warn(
       "[reminder-action] failed:",
       error instanceof Error ? error.message : "unknown",
     );
+    if (action === "done") {
+      await finishReminderDoneWrite(itemId, reminderDoneWriteOutcomeFromError(error)).catch(
+        () => undefined,
+      );
+    }
   }
   return true;
 }
