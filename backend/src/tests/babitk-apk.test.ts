@@ -106,6 +106,15 @@ describe("BabiTk Android release", () => {
       /bundleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64/,
     );
     assert.match(workflow, /To restore the previous universal APK/);
+    // «יש גרסה חדשה»: the commit SHA is embedded in the build step only (not signing/publish).
+    const buildStep = workflow.slice(
+      workflow.indexOf("- name: Build APK and AAB"),
+      workflow.indexOf("- name: Upload Play-ready AAB"),
+    );
+    assert.match(buildStep, /EXPO_PUBLIC_BUILD_SHA: \$\{\{ github\.sha \}\}/);
+    assert.equal(workflow.match(/EXPO_PUBLIC_BUILD_SHA/g)?.length, 1);
+    assert.match(workflow, /TAG="android-\$\{GITHUB_SHA\}"/);
+    assert.match(workflow, /gh release edit "\$TAG" --latest/);
     assert.match(workflow, /ANDROID_ABIS: armeabi-v7a,arm64-v8a,x86,x86_64/);
     const appTsx = readFileSync(path.join(ROOT, "mobile/App.tsx"), "utf8");
     assert.match(appTsx, /from "@expo-google-fonts\/rubik\/500Medium"/);

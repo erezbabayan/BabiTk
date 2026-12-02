@@ -39,10 +39,12 @@ import { SwipeableItem } from "./src/components/SwipeableItem";
 import { BoardDateSortButton } from "./src/components/BoardDateSortButton";
 import { NotificationsPanel } from "./src/components/NotificationsPanel";
 import { ReminderAlertModal } from "./src/components/ReminderAlertModal";
+import { AppUpdateModal } from "./src/components/AppUpdateModal";
 import { BoardBulkBar } from "./src/components/BoardBulkBar";
 import { DateScopeFilterBar } from "./src/components/DateScopeFilterBar";
 import { usePushRegistration } from "./src/hooks/usePushRegistration";
 import { useReminderAlerts } from "./src/hooks/useReminderAlerts";
+import { useAppUpdate } from "./src/hooks/useAppUpdate";
 import { useReminderNotificationResponses } from "./src/hooks/useReminderNotificationResponses";
 import { fetchItemForOpen } from "./src/lib/reminder-open-item";
 import { parseWidgetLink } from "./src/widget/widget-model";
@@ -175,6 +177,8 @@ function MainAppInner({
     notificationsEnabled ? userId : undefined,
     notificationsEnabled,
   );
+  // «יש גרסה חדשה»: checked once a day on open / return to foreground.
+  const appUpdate = useAppUpdate(true);
 
   const [snoozeItem, setSnoozeItem] = useState<MindtaskerItem | null>(null);
   const [moveItem, setMoveItem] = useState<MindtaskerItem | null>(null);
@@ -1234,6 +1238,9 @@ function MainAppInner({
           void reminderAlerts.acknowledge();
         }}
       />
+
+      {/* A reminder always goes first; the update prompt waits until it is closed. */}
+      <AppUpdateModal update={reminderAlerts.alert ? null : appUpdate} />
 
       {taskLists.enabled ? (
         <TaskListsModal
