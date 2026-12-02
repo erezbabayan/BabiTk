@@ -61,6 +61,20 @@ describe("reminderAlertFromReceivedNotification", () => {
     );
   });
 
+  it("ignores the «בוצע» failure notice so it does not open the in-app dialog", () => {
+    assert.equal(
+      reminderAlertFromReceivedNotification(
+        {
+          title: "לא הצלחנו לסמן כבוצע",
+          body: "לחץ לפתיחה",
+          data: { source: "reminder_done_fallback", itemId: ITEM },
+        },
+        "fallback",
+      ),
+      null,
+    );
+  });
+
   it("ignores the in-app echo of a dialog the app already showed", () => {
     assert.equal(
       reminderAlertFromReceivedNotification(
