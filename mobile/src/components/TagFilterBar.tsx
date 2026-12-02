@@ -114,7 +114,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     overflow: "hidden",
-    height: 32,
+    minHeight: 44,
+    height: 44,
     borderWidth: 1,
     borderColor: "#e2e8f0",
     borderRadius: 8,
@@ -136,7 +137,7 @@ const styles = StyleSheet.create({
   toggleText: {
     flexShrink: 1,
     minWidth: 0,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "600",
     color: "#475569",
     textAlign: "right",
@@ -176,8 +177,9 @@ const styles = StyleSheet.create({
   chip: {
     flexShrink: 0,
     borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 36,
   },
   chipAllActive: {
     backgroundColor: "#475569",
