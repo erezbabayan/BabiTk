@@ -29,6 +29,7 @@ import { SettingsScreen } from "./src/components/SettingsScreen";
 import { LoginScreen } from "./src/components/LoginScreen";
 import { BoardBrushMark, MindTaskerLogo, type BoardMarkTone } from "./src/components/MindTaskerLogo";
 import { TagFilterBar } from "./src/components/TagFilterBar";
+import { FilterChipsRow } from "./src/components/FilterChipsRow";
 import { PriorityFilterBar } from "./src/components/PriorityFilterBar";
 import { TagWheelPicker } from "./src/components/TagWheelPicker";
 import { TaskListsModal, type TaskListsModalMode } from "./src/components/TaskListsModal";
@@ -992,6 +993,13 @@ function MainAppInner({
             }
             tone={boardTone}
           />
+          <TagFilterBar
+            tags={filterTags}
+            selected={selectedTag}
+            onSelect={(tag) => setTagByTab((current) => ({ ...current, [tab]: tag }))}
+            userTags={userTags}
+            tone={boardTone}
+          />
         </View>
       </View>
 
@@ -1003,7 +1011,15 @@ function MainAppInner({
           tab === "notes" && styles.boardChromeOrange,
         ]}
       >
-        <View style={styles.boardFilterRow}>
+        <FilterChipsRow
+          fadeColor={
+            tab === "inbox"
+              ? "rgb(248,250,252)"
+              : tab === "today"
+                ? "rgb(239,246,255)"
+                : "rgb(255,247,237)"
+          }
+        >
           <DateScopeFilterBar
             value={dateFilter}
             onChange={(value) =>
@@ -1016,13 +1032,7 @@ function MainAppInner({
               setPriorityOnlyByTab((current) => ({ ...current, [tab]: active }))
             }
           />
-          <TagFilterBar
-            tags={filterTags}
-            selected={selectedTag}
-            onSelect={(tag) => setTagByTab((current) => ({ ...current, [tab]: tag }))}
-            userTags={userTags}
-          />
-        </View>
+        </FilterChipsRow>
         {selecting ? (
           <BoardBulkBar
             items={displayItems.filter((item) => selectedIds.has(item.id))}
@@ -1624,7 +1634,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     flexWrap: "nowrap",
     overflow: "visible",
-    zIndex: 2,
+    zIndex: 8,
   },
   listBoardTextBtn: {
     flexDirection: "row",
