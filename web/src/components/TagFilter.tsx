@@ -4,12 +4,16 @@ import { NotebookIcon } from "./NotebookIcons";
 import { TagChip } from "./TagChip";
 import { colorForTag, type UserTag } from "../lib/tags";
 import { tagFilterAriaLabel, tagFilterTriggerLabel } from "../lib/tag-filter";
+import { boardToolbarButtonClass, type BoardToolbarTone } from "../lib/board-toolbar";
 
 interface TagFilterProps {
   tags: string[];
   selected: string | null;
   onSelect: (tag: string | null) => void;
   userTags?: UserTag[];
+  tone?: BoardToolbarTone;
+  /** «עוד» on narrow screens, «סינון» from sm and up. */
+  compactIdleLabel?: boolean;
 }
 
 interface PanelPosition {
@@ -66,7 +70,14 @@ function TagFilterPanel({
   );
 }
 
-export function TagFilter({ tags, selected, onSelect, userTags = [] }: TagFilterProps) {
+export function TagFilter({
+  tags,
+  selected,
+  onSelect,
+  userTags = [],
+  tone = "slate",
+  compactIdleLabel = true,
+}: TagFilterProps) {
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<PanelPosition | null>(null);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -115,12 +126,21 @@ export function TagFilter({ tags, selected, onSelect, userTags = [] }: TagFilter
   }, [open]);
 
   if (tags.length === 0) {
-    return <div className="h-[44px] shrink-0" aria-hidden data-no-drag-scroll />;
+    return null;
   }
+
+  const idleLabel = compactIdleLabel ? (
+    <>
+      <span className="sm:hidden">עוד</span>
+      <span className="hidden sm:inline">סינון</span>
+    </>
+  ) : (
+    tagFilterTriggerLabel(null)
+  );
 
   return (
     <div
-      className="relative z-[1] min-h-[44px] min-w-0"
+      className="relative z-[1] shrink-0"
       data-no-drag-scroll
       onWheel={(e) => e.stopPropagation()}
     >
@@ -128,25 +148,14 @@ export function TagFilter({ tags, selected, onSelect, userTags = [] }: TagFilter
         ref={anchorRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className={`flex min-h-[44px] w-full min-w-0 items-center justify-between gap-1 overflow-hidden rounded-lg border px-3 text-sm shadow-sm transition hover:bg-white ${
-          selected
-            ? "border-orange-300/90 bg-orange-50 text-orange-900"
-            : "border-slate-200/80 bg-white/80 text-slate-600"
-        }`}
+        className={boardToolbarButtonClass(tone, Boolean(selected) || open)}
         aria-expanded={open}
         aria-label={tagFilterAriaLabel(selected)}
         title={tagFilterAriaLabel(selected)}
       >
-        <span className="flex min-w-0 items-center gap-1.5 overflow-hidden font-medium">
-          <span className="shrink-0">
-            <NotebookIcon name="filter" size={14} tone="orange" />
-          </span>
-          <span className="min-w-0 truncate whitespace-nowrap">
-            {tagFilterTriggerLabel(selected)}
-          </span>
-        </span>
-        <span className="shrink-0 text-slate-400" aria-hidden>
-          <NotebookIcon name={open ? "chevronUp" : "chevronDown"} size={14} tone="muted" />
+        <NotebookIcon name="filter" size={13} tone={tone === "blue" ? "blue" : tone === "orange" ? "orange" : "slate"} />
+        <span className="max-w-[7rem] truncate">
+          {selected ? tagFilterTriggerLabel(selected) : idleLabel}
         </span>
       </button>
 

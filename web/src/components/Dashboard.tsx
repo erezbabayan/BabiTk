@@ -400,31 +400,34 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
 
   function renderBoardFilters(board: DashboardColumn) {
     return (
-      <div
-        className="board-notebook-chrome flex min-h-8 flex-nowrap items-center gap-2 overflow-x-auto"
-        data-board-filters={board}
-      >
-        <DateScopeFilter
-          value={dateFilterByBoard[board]}
-          onChange={(value) =>
-            setDateFilterByBoard((current) => ({ ...current, [board]: value }))
-          }
-        />
-        <PriorityFilter
-          active={priorityOnlyByBoard[board]}
-          onToggle={(active) =>
-            setPriorityOnlyByBoard((current) => ({ ...current, [board]: active }))
-          }
-        />
-        <div className="min-w-[6.5rem] flex-1">
-          <TagFilter
-            tags={filterTags}
-            selected={tagByBoard[board]}
-            onSelect={(tag) => setTagByBoard((current) => ({ ...current, [board]: tag }))}
-            userTags={userTags}
+      <div className="board-chips-wrap" data-board-filters={board}>
+        <div className="board-chips">
+          <DateScopeFilter
+            value={dateFilterByBoard[board]}
+            onChange={(value) =>
+              setDateFilterByBoard((current) => ({ ...current, [board]: value }))
+            }
+          />
+          <PriorityFilter
+            active={priorityOnlyByBoard[board]}
+            onToggle={(active) =>
+              setPriorityOnlyByBoard((current) => ({ ...current, [board]: active }))
+            }
           />
         </div>
       </div>
+    );
+  }
+
+  function renderTagOverflow(board: DashboardColumn, tone: BoardToolbarTone) {
+    return (
+      <TagFilter
+        tags={filterTags}
+        selected={tagByBoard[board]}
+        onSelect={(tag) => setTagByBoard((current) => ({ ...current, [board]: tag }))}
+        userTags={userTags}
+        tone={tone}
+      />
     );
   }
 
@@ -989,8 +992,9 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     חזור
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("inbox", "slate")}
+                filters={renderBoardFilters("inbox")}
               />
-              {renderBoardFilters("inbox")}
               {renderBulkBar("inbox-archive", filteredInboxArchive, "slate")}
               <ColumnDropZone
                 column="inbox"
@@ -1064,8 +1068,9 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     {`ארכיון ${inboxArchive.length}`}
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("inbox", "slate")}
+                filters={renderBoardFilters("inbox")}
               />
-              {renderBoardFilters("inbox")}
               {renderBulkBar("inbox-active", filteredInbox, "slate")}
               <ColumnDropZone
                 column="inbox"
@@ -1243,8 +1248,9 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                   </button>
                 ) : null
               }
+              toolbarOverflow={renderTagOverflow("today", "blue")}
+              filters={renderBoardFilters("today")}
             />
-            {renderBoardFilters("today")}
             {showTaskCalendar && todayListView === "active" ? null : renderBulkBar(
               todayListView === "archive" ? "today-archive" : "today-active",
               todayListView === "archive" ? filteredTasksArchive : filteredTodayTasks,
@@ -1379,8 +1385,9 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     חזור
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("notes", "orange")}
+                filters={renderBoardFilters("notes")}
               />
-              {renderBoardFilters("notes")}
               {renderBulkBar("notes-archive", filteredNotesArchive, "orange")}
               <ColumnDropZone
                 column="notes"
@@ -1454,8 +1461,9 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     {`ארכיון ${notesArchive.length}`}
                   </button>
                 }
+                toolbarOverflow={renderTagOverflow("notes", "orange")}
+                filters={renderBoardFilters("notes")}
               />
-              {renderBoardFilters("notes")}
               {renderBulkBar("notes-active", filteredNotes, "orange")}
               <ColumnDropZone
                 column="notes"
