@@ -366,7 +366,7 @@ function SwipeableItemComponent({
                   accessibilityRole="button"
                   accessibilityLabel={priority ? "הסר עדיפות" : "סמן כעדיפות"}
                   accessibilityState={{ selected: priority }}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  hitSlop={isSquares ? 6 : 4}
                   style={[styles.metaBtn, (dense || isSquares) && styles.metaBtnDense]}
                 >
                   <PriorityStar active={priority} size={dense || isSquares ? 16 : 22} />
@@ -402,6 +402,7 @@ function SwipeableItemComponent({
                 onTagPress={onTagPress}
                 tagPickerOpen={tagPickerOpen}
                 dense={dense || isSquares}
+                compact={isSquares}
               />
             </View>
           </View>
@@ -695,16 +696,16 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   metaBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
   metaBtnDense: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
   },
   footerActionsOnly: {
     flexShrink: 1,
