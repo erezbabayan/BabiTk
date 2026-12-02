@@ -56,14 +56,14 @@ export function ReminderAlertModal({
         >
           {alert.body}
         </p>
-        <div className="mt-5 flex flex-row-reverse flex-wrap justify-start gap-2">
+        <div className="mt-5 flex flex-col gap-2.5">
           {onComplete ? (
             <button
               type="button"
               onClick={() => {
                 onComplete();
               }}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+              className="min-h-12 w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white hover:bg-emerald-700"
             >
               בוצע
             </button>
@@ -74,14 +74,14 @@ export function ReminderAlertModal({
               onAcknowledge();
               onOpen?.();
             }}
-            className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-semibold text-slate-700 hover:bg-slate-50"
           >
             פתח
           </button>
           <button
             type="button"
             onClick={onAcknowledge}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             סמן כנקרא
           </button>
@@ -89,26 +89,26 @@ export function ReminderAlertModal({
         {canSnooze ? (
           <div className="mt-3 border-t border-amber-100 pt-3">
             <p className="mb-2 text-xs font-medium text-slate-500">דחה למועד אחר</p>
-            <div className="flex flex-row-reverse flex-nowrap gap-1">
+            <div className="flex flex-row-reverse flex-nowrap gap-2">
               <button
                 type="button"
                 onClick={() => onSnooze?.("hour")}
-                className="min-w-0 flex-1 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-1 py-2 text-center text-[11px] font-semibold leading-tight text-amber-800 hover:bg-amber-100"
+                className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-2 py-2.5 text-center text-sm font-semibold leading-tight text-amber-800 hover:bg-amber-100"
               >
                 עוד שעה
               </button>
               <button
                 type="button"
                 onClick={() => onSnooze?.("tomorrow")}
-                className="min-w-0 flex-1 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-1 py-2 text-center text-[11px] font-semibold leading-tight text-amber-800 hover:bg-amber-100"
+                className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-2 py-2.5 text-center text-sm font-semibold leading-tight text-amber-800 hover:bg-amber-100"
               >
-                מחר ב-09:00
+                מחר 09:00
               </button>
               <button
                 type="button"
                 onClick={() => onSnooze?.("week")}
                 aria-label="דחה לשבוע הבא"
-                className="min-w-0 flex-1 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-1 py-2 text-center text-[11px] font-semibold leading-tight text-amber-800 hover:bg-amber-100"
+                className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-2 py-2.5 text-center text-sm font-semibold leading-tight text-amber-800 hover:bg-amber-100"
               >
                 שבוע הבא
               </button>
@@ -118,7 +118,7 @@ export function ReminderAlertModal({
           <button
             type="button"
             onClick={onDismiss}
-            className="mt-3 rounded-lg border border-transparent px-3 py-2 text-sm text-slate-500 hover:bg-slate-50"
+            className="mt-3 min-h-11 rounded-xl border border-transparent px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
           >
             מאוחר יותר
           </button>
