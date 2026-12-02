@@ -897,22 +897,7 @@ function MainAppInner({
       >
       <View style={styles.tabHeaderWrap}>
         <View style={styles.tabHeaderTitleRow}>
-          {tab === "today" && listView === "active" && taskLists.enabled ? (
-            <TouchableOpacity
-              style={[boardToolbarBtn, styles.listBoardTextBtn]}
-              onPress={() => {
-                setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
-                setShowTaskLists(true);
-              }}
-              accessibilityLabel="הרשימה"
-              accessibilityRole="button"
-            >
-              <ListBoardIcon size={14} color="#2563eb" />
-              <Text style={boardToolbarText("blue")}>הרשימה</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.tabHeaderListActionsSpacer} />
-          )}
+          <View style={styles.tabHeaderListActionsSpacer} />
           <View style={styles.boardTitleBlock}>
             <Text
               style={styles.columnTitle}
@@ -924,8 +909,26 @@ function MainAppInner({
           </View>
         </View>
         {tab === "today" && listView === "active" ? (
+        <View style={styles.tabHeaderMetaRow}>
+          {taskLists.enabled ? (
+            <TouchableOpacity
+              style={styles.listBoardGhost}
+              onPress={() => {
+                setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
+                setShowTaskLists(true);
+              }}
+              accessibilityLabel="הרשימה"
+              accessibilityRole="button"
+            >
+              <ListBoardIcon size={14} color="#64748b" />
+              <Text style={styles.listBoardGhostText}>הרשימה</Text>
+            </TouchableOpacity>
+          ) : (
+            <View />
+          )}
+        {tab === "today" && listView === "active" ? (
           <View
-            style={[styles.taskViewToggle, { alignSelf: "flex-end" }]}
+            style={styles.taskViewToggle}
             accessibilityRole="radiogroup"
             accessibilityLabel="תצוגת משימות"
           >
@@ -971,6 +974,10 @@ function MainAppInner({
               );
             })}
           </View>
+        ) : (
+          <View />
+        )}
+        </View>
         ) : null}
         <View style={styles.tabHeaderSearch}>
           <ColumnSearchBar
@@ -1577,40 +1584,62 @@ const styles = StyleSheet.create({
   },
   taskViewToggle: {
     flexDirection: "row",
-    minHeight: 44,
+    height: 32,
+    minHeight: 32,
+    padding: 2,
     borderWidth: 1,
-    borderColor: "#93c5fd",
-    borderRadius: 8,
+    borderColor: "rgba(203,213,225,0.9)",
+    borderRadius: 999,
     overflow: "hidden",
-    backgroundColor: "#ffffff",
+    backgroundColor: "rgba(255,255,255,0.72)",
+    alignSelf: "flex-end",
   },
   taskViewOption: {
-    paddingHorizontal: 12,
-    minHeight: 44,
+    paddingHorizontal: 9,
+    height: 28,
+    minHeight: 28,
     justifyContent: "center",
+    borderRadius: 999,
+    backgroundColor: "transparent",
+  },
+  taskViewOptionDivider: {},
+  taskViewOptionActive: {
     backgroundColor: "#ffffff",
   },
-  taskViewOptionDivider: {
-    borderLeftWidth: 1,
-    borderLeftColor: "#93c5fd",
-  },
-  taskViewOptionActive: {
-    backgroundColor: "#dbeafe",
-  },
   taskViewText: {
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: "600",
-    color: "#1d4ed8",
+    color: "#64748b",
   },
   taskViewTextActive: {
-    color: "#1e40af",
+    color: "#0f172a",
   },
   tabHeaderTitleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 6,
-    marginBottom: 6,
+    marginBottom: 4,
+  },
+  tabHeaderMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minHeight: 32,
+    marginBottom: 2,
+  },
+  listBoardGhost: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 28,
+    paddingHorizontal: 2,
+  },
+  listBoardGhostText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#64748b",
   },
   tabHeaderListActions: {
     flexDirection: "row",
