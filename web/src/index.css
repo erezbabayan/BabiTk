@@ -230,13 +230,13 @@ body {
 }
 
 .app-header-nav-link {
-  @apply inline-flex shrink-0 items-center whitespace-nowrap border-0 bg-transparent px-1.5 py-1 text-xs font-medium text-stone-500 transition hover:text-stone-800 sm:px-2 sm:text-sm;
+  @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-0 bg-transparent px-2 py-2 text-sm font-medium text-stone-500 transition hover:text-stone-800 sm:px-2.5;
 }
 
 .system-activity-btn {
   display: inline-flex;
-  height: 2rem;
-  width: 2rem;
+  height: 2.75rem;
+  width: 2.75rem;
   align-items: center;
   justify-content: center;
   border: 0;

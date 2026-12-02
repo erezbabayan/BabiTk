@@ -89,7 +89,7 @@ export function ReminderAlertModal({
         {canSnooze ? (
           <div className="mt-3 border-t border-amber-100 pt-3">
             <p className="mb-2 text-xs font-medium text-slate-500">דחה למועד אחר</p>
-            <div className="flex flex-row-reverse flex-nowrap gap-2">
+            <div className="flex flex-nowrap gap-2">
               <button
                 type="button"
                 onClick={() => onSnooze?.("hour")}
