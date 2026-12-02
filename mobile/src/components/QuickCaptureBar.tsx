@@ -374,8 +374,8 @@ export function QuickCaptureBar({
   );
 }
 
-const BAR_HEIGHT = 48;
-const ICON_SIZE = 40;
+const BAR_HEIGHT = 52;
+const ICON_SIZE = 48;
 
 const styles = StyleSheet.create({
   wrap: {
@@ -414,14 +414,14 @@ const styles = StyleSheet.create({
     gap: 4,
     backgroundColor: "#ea580c",
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    minHeight: 36,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
   },
   submitBtnDisabled: { opacity: 0.45 },
   submitLabel: {
     color: "#fff",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
   },
   inputCol: {
@@ -446,7 +446,7 @@ const styles = StyleSheet.create({
     flexDirection: "row-reverse",
     alignItems: "center",
     flexShrink: 0,
-    gap: 6,
+    gap: 10,
   },
   iconBtn: {
     width: ICON_SIZE,
