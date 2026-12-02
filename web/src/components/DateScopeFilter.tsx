@@ -49,7 +49,7 @@ export function DateScopeFilter({ value, onChange }: DateScopeFilterProps) {
             type="button"
             data-no-drag-scroll
             onClick={() => onChange(active ? "all" : chip.id)}
-            className={`flex min-h-11 shrink-0 items-center rounded-lg border px-3 text-sm font-medium shadow-sm transition hover:bg-white ${
+            className={`flex min-h-[44px] shrink-0 items-center rounded-lg border px-3 text-sm font-medium shadow-sm transition hover:bg-white ${
               active ? chip.activeClass : "border-slate-200/80 bg-white/80 text-slate-600"
             }`}
             aria-pressed={active}

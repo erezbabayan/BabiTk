@@ -18,7 +18,7 @@ interface ColumnSearchBarProps {
 
 const TONE: Record<SearchTone, { btn: string; btnText: string; back: string; backText: string; border: string }> =
   {
-    slate: { btn: "#fff", btnText: "#334155", back: "#fff", backText: "#334155", border: "rgba(148, 163, 184, 0.55)" },
+    slate: { btn: "#475569", btnText: "#fff", back: "#fff", backText: "#334155", border: "rgba(148, 163, 184, 0.85)" },
     blue: { btn: "#3b82f6", btnText: "#fff", back: "#fff", backText: "#1d4ed8", border: "rgba(96, 165, 250, 0.5)" },
     orange: { btn: "#ea580c", btnText: "#fff", back: "#fff", backText: "#c2410c", border: "rgba(251, 146, 60, 0.5)" },
   };
@@ -57,18 +57,18 @@ export function ColumnSearchBar({
             {
               backgroundColor: isActive ? colors.back : colors.btn,
             },
-            (isActive || tone === "slate") && styles.embeddedBtnOutline,
+            isActive && styles.embeddedBtnOutline,
           ]}
           onPress={handlePrimaryPress}
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color={isActive || tone === "slate" ? colors.backText : "#fff"} size="small" />
+            <ActivityIndicator color={isActive ? colors.backText : "#fff"} size="small" />
           ) : (
             <Text
               style={[
                 styles.embeddedBtnText,
-                (isActive || tone === "slate") && { color: colors.backText },
+                isActive && { color: colors.backText },
               ]}
             >
               {isActive ? "חזור" : "חפש"}
@@ -101,12 +101,12 @@ const styles = StyleSheet.create({
   inputShell: {
     flexDirection: "row",
     alignItems: "stretch",
-    borderWidth: 1.5,
-    borderStyle: "dashed",
+    borderWidth: 1,
+    borderStyle: "solid",
     borderRadius: 10,
     backgroundColor: "#fffefb",
     overflow: "hidden",
-    minHeight: 24,
+    minHeight: 44,
   },
   inputShellInline: {
     flex: 1,
@@ -115,20 +115,20 @@ const styles = StyleSheet.create({
   embeddedBtn: {
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 6,
+    paddingHorizontal: 12,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: "rgba(120, 113, 108, 0.25)",
-    minWidth: 34,
+    minWidth: 48,
   },
   embeddedBtnOutline: {},
-  embeddedBtnText: { color: "#fff", fontWeight: "700", fontSize: 9 },
+  embeddedBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   input: {
     flex: 1,
     minWidth: 0,
     paddingLeft: 6,
     paddingRight: 4,
-    paddingVertical: 3,
-    fontSize: 10,
+    paddingVertical: 8,
+    fontSize: 13,
     backgroundColor: "transparent",
   },
   decoSlot: {

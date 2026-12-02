@@ -32,7 +32,7 @@ export function BoardDateSortButton({
       title={sortTitle(direction)}
       aria-pressed={direction !== null}
       aria-label={sortTitle(direction)}
-      className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap ${boardToolbarButtonClass(tone)} ${
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${boardToolbarButtonClass(tone)} ${
         direction ? activeToneClasses[tone] : ""
       }`}
     >
