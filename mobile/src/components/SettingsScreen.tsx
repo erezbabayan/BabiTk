@@ -626,10 +626,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#a7f3d0",
     borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: "center",
   },
-  updateButtonText: { color: "#047857", fontWeight: "800", fontSize: 13 },
+  updateButtonText: { color: "#047857", fontWeight: "800", fontSize: 15 },
   updateMsg: { fontSize: 13, color: "#334155", textAlign: "right" },
 
   signOut: {

@@ -101,10 +101,12 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: "#059669",
     borderRadius: 12,
-    paddingVertical: 12,
+    paddingVertical: 14,
+    minHeight: 48,
     alignItems: "center",
+    justifyContent: "center",
   },
-  primaryText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  later: { paddingVertical: 8, alignItems: "center" },
-  laterText: { color: "#94a3b8", fontSize: 14 },
+  primaryText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  later: { paddingVertical: 12, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  laterText: { color: "#64748b", fontSize: 15, fontWeight: "600" },
 });
