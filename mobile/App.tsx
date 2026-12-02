@@ -818,7 +818,6 @@ function MainAppInner({
         unreadNotifications={unreadNotifications ?? 0}
         onOpenNotifications={() => setNotificationsVisible(true)}
         onOpenSettings={() => setSettingsVisible(true)}
-        onSignOut={onSignOut}
         onLogoPress={goHome}
       />
 
@@ -1156,6 +1155,7 @@ function MainAppInner({
         onClose={() => setSettingsVisible(false)}
         onDataChanged={() => void board.refresh()}
         onUsageChanged={() => void refreshUsage()}
+        onSignOut={onSignOut}
       />
 
       {notificationsEnabled ? (

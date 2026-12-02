@@ -106,6 +106,8 @@ interface SettingsScreenProps {
 
   onUsageChanged?: () => void;
 
+  onSignOut?: () => void;
+
 }
 
 
@@ -125,6 +127,8 @@ export function SettingsScreen({
   onDataChanged,
 
   onUsageChanged,
+
+  onSignOut,
 
 }: SettingsScreenProps) {
 
@@ -336,6 +340,17 @@ export function SettingsScreen({
                 label="נתוני בדיקה"
                 onPress={() => setTestDataVisible(true)}
               />
+            ) : null}
+
+            {onSignOut ? (
+              <Pressable
+                style={styles.signOut}
+                onPress={onSignOut}
+                accessibilityRole="button"
+                accessibilityLabel="התנתק"
+              >
+                <Text style={styles.signOutText}>התנתק</Text>
+              </Pressable>
             ) : null}
 
             <Pressable style={styles.close} onPress={onClose}>
@@ -617,7 +632,19 @@ const styles = StyleSheet.create({
   updateButtonText: { color: "#047857", fontWeight: "800", fontSize: 13 },
   updateMsg: { fontSize: 13, color: "#334155", textAlign: "right" },
 
-  close: { marginTop: 16, alignItems: "center" },
+  signOut: {
+    marginTop: 16,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    backgroundColor: "#fef2f2",
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
+  signOutText: { color: "#b91c1c", fontSize: 15, fontWeight: "700" },
+  close: { marginTop: 12, minHeight: 44, alignItems: "center", justifyContent: "center" },
 
   closeText: { color: "#64748b", fontSize: 15 },
 
