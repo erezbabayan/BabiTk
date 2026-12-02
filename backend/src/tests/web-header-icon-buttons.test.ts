@@ -7,11 +7,20 @@ const root = path.resolve(import.meta.dirname, "../../..");
 
 describe("web header phone buttons", () => {
   const shell = readFileSync(path.join(root, "web/src/components/AppShell.tsx"), "utf8");
-  it("settings and logout are icon-only below sm with aria labels", () => {
-    for (const label of ["הגדרות", "התנתק"]) {
-      assert.ok(shell.includes(`aria-label="${label}"`), `missing aria-label ${label}`);
-      assert.ok(shell.includes(`<span className="hidden sm:inline">${label}</span>`), `label ${label} not hidden on phones`);
-    }
-    assert.equal(shell.match(/className="h-5 w-5 sm:hidden"/g)?.length, 2);
+  const settings = readFileSync(path.join(root, "web/src/components/SettingsPanel.tsx"), "utf8");
+
+  it("settings is in the header with an aria label; icon-only below sm", () => {
+    assert.ok(shell.includes(`aria-label="הגדרות"`), "missing aria-label הגדרות");
+    assert.ok(
+      shell.includes(`<span className="hidden sm:inline">הגדרות</span>`),
+      "label הגדרות not hidden on phones",
+    );
+    assert.equal(shell.match(/className="h-5 w-5 sm:hidden"/g)?.length, 1);
+  });
+
+  it("puts sign-out in Settings, not next to Settings in the header", () => {
+    assert.ok(!shell.includes(`aria-label="התנתק"`), "sign-out should not be in the header");
+    assert.match(settings, /onLogout/);
+    assert.match(settings, />\s*התנתק\s*</);
   });
 });
