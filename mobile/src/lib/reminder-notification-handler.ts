@@ -247,18 +247,24 @@ export async function handleReminderActionResponse(
   // The listener and the background task can both see one tap while the app is alive.
   if (handled.has(key)) return true;
   handled.add(key);
+  const dismissReminder = () =>
+    Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
+      () => undefined,
+    );
   if (action === "done") {
-    // Schedule the safety notice first so it still fires if the process dies mid-write.
-    await scheduleReminderDoneFallback(itemId).catch(() => undefined);
-  }
-  // Dismiss the reminder immediately so the tap feels done.
-  await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
-    () => undefined,
-  );
-  if (action === "done") {
-    const { outcome } = await completeReminderDone({
+    // Signed path first, before any other native call: the background process
+    // only lives a few seconds after the tap. No pre-scheduled safety notice on
+    // this path (it fired falsely when the process froze right after a
+    // successful write). The reminder stays in the tray until the write is
+    // confirmed, so a cut-off tap is visible and can simply be pressed again.
+    const { outcome, via } = await completeReminderDone({
       token: reminderDoneTokenFromContent(response.notification?.request?.content),
       fast: (token) => completeViaSignedToken(itemId, token),
+      beforeSession: async () => {
+        // Session path (old pushes, or the signed call was not confirmed): keep the #260 safety net.
+        await scheduleReminderDoneFallback(itemId).catch(() => undefined);
+        await dismissReminder();
+      },
       session: () => completeViaSession(itemId),
       onFastError: (error) =>
         console.warn(
@@ -267,9 +273,15 @@ export async function handleReminderActionResponse(
         ),
     });
     if (outcome === "failed" || outcome === "timeout") handled.delete(key);
+    if (via === "signed") {
+      await dismissReminder();
+      return true;
+    }
     await finishReminderDoneWrite(itemId, outcome).catch(() => undefined);
     return true;
   }
+  // Snooze buttons open the app; dismiss right away so the tap feels done.
+  await dismissReminder();
   try {
     const applied = await applyReminderAction(itemId, action);
     if (!applied) console.warn("[reminder-action] no change:", action);

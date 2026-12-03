@@ -85,11 +85,18 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
  * «בוצע» orchestration: signed one-request path first when the reminder has a
  * token; anything unconfirmed (no token, network error, timeout, 401, 5xx)
  * falls back to the session path, which owns the failure notice decision.
+ *
+ * `beforeSession` (schedule the OS safety notice) runs ONLY when we fall back.
+ * The signed path never pre-schedules it: Android freezes the background
+ * process seconds after the button broadcast returns, often right after the
+ * write lands and before we could cancel — so a pre-scheduled «לא הצלחנו»
+ * fired even though the task was done (3 Dec 12:03 and 4 Dec 00:03).
  */
 export async function completeReminderDone(deps: {
   token: string | null;
   fast: (token: string) => Promise<"applied" | "no_change" | null>;
   session: () => Promise<ReminderDoneFinalOutcome>;
+  beforeSession?: () => Promise<void>;
   fastTimeoutMs?: number;
   onFastError?: (error: unknown) => void;
 }): Promise<{ outcome: ReminderDoneFinalOutcome; via: "signed" | "session" }> {
@@ -101,5 +108,6 @@ export async function completeReminderDone(deps: {
       deps.onFastError?.(error);
     }
   }
+  if (deps.beforeSession) await deps.beforeSession().catch(() => undefined);
   return { outcome: await deps.session(), via: "session" };
 }
