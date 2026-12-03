@@ -193,7 +193,7 @@ export type HeadlessReminder = {
   title: string;
   body: string;
   categoryId: string;
-  data: { source: "server_push"; itemId: string; fireAt: string };
+  data: { source: "server_push"; itemId: string; fireAt: string; doneToken?: string };
 };
 
 /**
@@ -227,12 +227,22 @@ export function headlessReminderFromTaskPayload(payload: unknown): HeadlessRemin
   const body = typeof data.reminderBody === "string" && data.reminderBody.trim()
     ? data.reminderBody
     : "יש תזכורת שממתינה";
+  // Signed one-request «בוצע» token (tasks only). Kept in the local notification's data.
+  const doneToken =
+    categoryId === REMINDER_CATEGORY_TASK &&
+    typeof data.doneToken === "string" &&
+    data.doneToken.trim() &&
+    data.doneToken.length <= 512
+      ? data.doneToken.trim()
+      : null;
   return {
     // Same reminder twice (retry, task run twice) replaces instead of stacking.
     identifier: `server_reminder_${itemId}_${fireAt.replace(/[^0-9A-Za-z]/g, "")}`,
     title,
     body,
     categoryId,
-    data: { source: "server_push", itemId, fireAt },
+    data: doneToken
+      ? { source: "server_push", itemId, fireAt, doneToken }
+      : { source: "server_push", itemId, fireAt },
   };
 }

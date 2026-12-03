@@ -10,7 +10,7 @@ export const REMINDER_DONE_WRITE_TIMEOUT_MS = 15_000;
 export const REMINDER_DONE_VERIFY_TIMEOUT_MS = 5_000;
 /** OS-scheduled delay so the notice still appears if the JS task is killed. */
 /** Must stay above write deadline + verify deadline, or the notice races a write that is still landing. */
-export const REMINDER_DONE_FALLBACK_DELAY_SECONDS = 30;
+export const REMINDER_DONE_FALLBACK_DELAY_SECONDS = 45;
 
 export const REMINDER_DONE_FALLBACK_SOURCE = "reminder_done_fallback";
 export const REMINDER_DONE_FAILED_TITLE = "לא הצלחנו לסמן כבוצע";

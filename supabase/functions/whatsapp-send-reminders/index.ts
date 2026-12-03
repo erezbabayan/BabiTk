@@ -1,6 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 import { matchesAnySecret } from "../_shared/safe-compare.ts";
+import {
+  deriveReminderActionKey,
+  REMINDER_ACTION_TOKEN_TTL_SECONDS,
+  signReminderActionToken,
+} from "../_shared/reminder-action-token.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 import {
@@ -230,6 +235,25 @@ async function handleRequest(req: Request): Promise<Response> {
     if (updateError) console.error("push reminder stamp failed", updateError.message);
   }
 
+  let doneKey: Promise<Uint8Array | null> | null = null;
+  /** Signed one-request «בוצע» token for task reminders. Null (old path) if signing fails. */
+  async function doneTokenFor(userId: string, item: { id: string; is_actionable?: boolean | null }) {
+    if (item.is_actionable === false) return null;
+    doneKey ??= deriveReminderActionKey(SERVICE_ROLE).catch(() => null);
+    const key = await doneKey;
+    if (!key) return null;
+    try {
+      return await signReminderActionToken(key, {
+        action: "done",
+        userId,
+        itemId: item.id,
+        expiresAtSeconds: Math.floor(Date.now() / 1000) + REMINDER_ACTION_TOKEN_TTL_SECONDS,
+      });
+    } catch {
+      return null;
+    }
+  }
+
   async function deliverItemPush(
     userId: string,
     item: { id: string; title: string; is_actionable?: boolean | null },
@@ -244,6 +268,7 @@ async function handleRequest(req: Request): Promise<Response> {
         title: item.title,
         notifyAt,
         isActionable: item.is_actionable,
+        doneToken: await doneTokenFor(userId, item),
       },
       { headlessTokens: headlessTokenSet },
     );

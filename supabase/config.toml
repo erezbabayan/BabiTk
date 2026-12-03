@@ -38,6 +38,10 @@ verify_jwt = false
 [functions.widget-refresh-push]
 verify_jwt = false
 
+# Reminder «בוצע» from the Android tray: auth is the signed token in the body.
+[functions.reminder-action]
+verify_jwt = false
+
 [functions.transcribe-voice-item]
 verify_jwt = true
 
