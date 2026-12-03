@@ -118,4 +118,68 @@ describe("signed one-request «בוצע» (mobile)", () => {
         REMINDER_DONE_FAST_TIMEOUT_MS + REMINDER_DONE_WRITE_TIMEOUT_MS + REMINDER_DONE_VERIFY_TIMEOUT_MS,
     );
   });
+
+  it("signed success never schedules the OS safety notice (no false «לא הצלחנו» if frozen after the write)", async () => {
+    let scheduled = 0;
+    const result = await completeReminderDone({
+      token: TOKEN,
+      fast: async () => "applied",
+      beforeSession: async () => {
+        scheduled += 1;
+      },
+      session: async () => "applied",
+    });
+    assert.deepEqual(result, { outcome: "applied", via: "signed" });
+    assert.equal(scheduled, 0);
+    const again = await completeReminderDone({
+      token: TOKEN,
+      fast: async () => "no_change",
+      beforeSession: async () => {
+        scheduled += 1;
+      },
+      session: async () => "applied",
+    });
+    assert.equal(again.via, "signed");
+    assert.equal(scheduled, 0);
+  });
+
+  it("the safety notice is scheduled once, before the session path, when falling back or with no token", async () => {
+    const order: string[] = [];
+    await completeReminderDone({
+      token: TOKEN,
+      fast: async () => null,
+      beforeSession: async () => {
+        order.push("schedule");
+      },
+      session: async () => {
+        order.push("session");
+        return "applied";
+      },
+    });
+    await completeReminderDone({
+      token: null,
+      fast: async () => "applied",
+      beforeSession: async () => {
+        order.push("schedule");
+      },
+      session: async () => {
+        order.push("session");
+        return "failed";
+      },
+    });
+    assert.deepEqual(order, ["schedule", "session", "schedule", "session"]);
+  });
+
+  it("a failing beforeSession does not block the session write", async () => {
+    const result = await completeReminderDone({
+      token: null,
+      fast: async () => null,
+      beforeSession: async () => {
+        throw new Error("schedule failed");
+      },
+      session: async () => "applied",
+    });
+    assert.deepEqual(result, { outcome: "applied", via: "session" });
+  });
 });
+
