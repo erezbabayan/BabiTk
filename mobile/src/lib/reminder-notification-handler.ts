@@ -12,7 +12,18 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 
-import { requireSupabase, isSupabaseConfigured } from "./supabase";
+import {
+  requireSupabase,
+  isSupabaseConfigured,
+  supabaseProjectUrl,
+  supabasePublicAnonKey,
+} from "./supabase";
+import {
+  buildReminderDoneServerRequest,
+  completeReminderDone,
+  reminderDoneOutcomeFromServer,
+  reminderDoneTokenFromContent,
+} from "./reminder-done-server";
 import { isWidgetRefreshPushPayload } from "../widget/widget-push";
 import { ANDROID_REMINDER_CHANNEL_ID, ensureAndroidReminderChannel } from "./local-notifications";
 import {
@@ -104,6 +115,52 @@ async function applyReminderAction(
     .eq("id", itemId);
   if (updateError) throw updateError;
   return true;
+}
+
+/**
+ * Fast path: one POST with the push's signed token. No session, no refresh,
+ * no SecureStore. Returns null when not confirmed (caller uses the session path).
+ */
+async function completeViaSignedToken(
+  itemId: string,
+  token: string,
+): Promise<"applied" | "no_change" | null> {
+  if (!isSupabaseConfigured) return null;
+  const { url, init } = buildReminderDoneServerRequest(
+    supabaseProjectUrl,
+    itemId,
+    token,
+    supabasePublicAnonKey,
+  );
+  const response = await fetch(url, init);
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  return reminderDoneOutcomeFromServer(response.status, body);
+}
+
+/** Session path (#260/#267): conditional PATCH, then read-back before reporting a failure. */
+async function completeViaSession(itemId: string): Promise<ReminderDoneWriteOutcome> {
+  try {
+    const applied = await withDeadline(
+      applyReminderAction(itemId, "done"),
+      REMINDER_DONE_WRITE_TIMEOUT_MS,
+    );
+    if (!applied) console.warn("[reminder-action] no change: done");
+    return applied ? "applied" : "no_change";
+  } catch (error) {
+    console.warn(
+      "[reminder-action] failed:",
+      error instanceof Error ? error.message : "unknown",
+    );
+    return confirmReminderDoneOutcome(
+      reminderDoneWriteOutcomeFromError(error),
+      () => readReminderDoneItemState(itemId),
+    );
+  }
 }
 
 /** Read-back used before reporting a failed «בוצע»: did the item land as done anyway? */
@@ -198,28 +255,30 @@ export async function handleReminderActionResponse(
   await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
     () => undefined,
   );
+  if (action === "done") {
+    const { outcome } = await completeReminderDone({
+      token: reminderDoneTokenFromContent(response.notification?.request?.content),
+      fast: (token) => completeViaSignedToken(itemId, token),
+      session: () => completeViaSession(itemId),
+      onFastError: (error) =>
+        console.warn(
+          "[reminder-action] signed done failed:",
+          error instanceof Error ? error.message : "unknown",
+        ),
+    });
+    if (outcome === "failed" || outcome === "timeout") handled.delete(key);
+    await finishReminderDoneWrite(itemId, outcome).catch(() => undefined);
+    return true;
+  }
   try {
-    const applied =
-      action === "done"
-        ? await withDeadline(applyReminderAction(itemId, action), REMINDER_DONE_WRITE_TIMEOUT_MS)
-        : await applyReminderAction(itemId, action);
+    const applied = await applyReminderAction(itemId, action);
     if (!applied) console.warn("[reminder-action] no change:", action);
-    if (action === "done") {
-      await finishReminderDoneWrite(itemId, applied ? "applied" : "no_change");
-    }
   } catch (error) {
     handled.delete(key);
     console.warn(
       "[reminder-action] failed:",
       error instanceof Error ? error.message : "unknown",
     );
-    if (action === "done") {
-      const outcome = await confirmReminderDoneOutcome(
-        reminderDoneWriteOutcomeFromError(error),
-        () => readReminderDoneItemState(itemId),
-      );
-      await finishReminderDoneWrite(itemId, outcome).catch(() => undefined);
-    }
   }
   return true;
 }

@@ -76,6 +76,8 @@ export type ExpoHeadlessPushMessage = {
     reminderTitle: string;
     reminderBody: string;
     categoryId: string;
+    /** Signed one-request «בוצע» token (reminder-action-token.ts). Tasks only; old apps ignore it. */
+    doneToken?: string;
   };
 };
 
@@ -177,11 +179,22 @@ export function withPushReminderStamp(
 
 export function buildItemReminderPushMessages(
   tokens: readonly string[],
-  item: { id: string; title: string; notifyAt: string; isActionable?: boolean | null },
+  item: {
+    id: string;
+    title: string;
+    notifyAt: string;
+    isActionable?: boolean | null;
+    /** Signed «בוצע» token; only sent on headless task reminders. */
+    doneToken?: string | null;
+  },
   options?: { headlessTokens?: ReadonlySet<string> },
 ): ExpoPushMessage[] {
   const body = item.title.trim() || "יש תזכורת שממתינה";
   const categoryId = item.isActionable === false ? REMINDER_CATEGORY_NOTE : REMINDER_CATEGORY_TASK;
+  const doneToken =
+    categoryId === REMINDER_CATEGORY_TASK && typeof item.doneToken === "string" && item.doneToken
+      ? item.doneToken
+      : null;
   return uniqueExpoPushTokens(tokens).map((to): ExpoPushMessage => options?.headlessTokens?.has(to)
     ? {
         to,
@@ -195,6 +208,7 @@ export function buildItemReminderPushMessages(
           reminderTitle: "תזכורת",
           reminderBody: body,
           categoryId,
+          ...(doneToken ? { doneToken } : {}),
         },
       }
     : ({
