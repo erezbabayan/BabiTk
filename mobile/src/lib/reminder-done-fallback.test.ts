@@ -3,6 +3,11 @@ import { describe, it } from "node:test";
 
 import {
   buildReminderDoneFallbackNotification,
+  confirmReminderDoneOutcome,
+  reminderDoneItemState,
+  REMINDER_DONE_FALLBACK_DELAY_SECONDS,
+  REMINDER_DONE_VERIFY_TIMEOUT_MS,
+  REMINDER_DONE_WRITE_TIMEOUT_MS,
   reminderDoneFallbackAfterWrite,
   reminderDoneFallbackIdentifier,
   reminderDoneWriteOutcomeFromError,
@@ -49,5 +54,63 @@ describe("reminder done fallback (background «בוצע»)", () => {
       /* never settles */
     });
     await assert.rejects(() => withDeadline(hung, 20), ReminderDoneWriteTimeoutError);
+  });
+
+  it("keeps the OS safety notice later than write + read-back, so it cannot race a landing write", () => {
+    assert.ok(
+      REMINDER_DONE_FALLBACK_DELAY_SECONDS * 1000 >
+        REMINDER_DONE_WRITE_TIMEOUT_MS + REMINDER_DONE_VERIFY_TIMEOUT_MS,
+    );
+  });
+
+  it("classifies the item state: gone, deleted, note, completed are settled; inbox/pending task is open", () => {
+    assert.equal(reminderDoneItemState(null), "settled");
+    assert.equal(reminderDoneItemState({ status: "pending", is_actionable: true, deleted_at: "2026-12-03T10:00:00Z" }), "settled");
+    assert.equal(reminderDoneItemState({ status: "pending", is_actionable: false, deleted_at: null }), "settled");
+    assert.equal(reminderDoneItemState({ status: "completed", is_actionable: true, deleted_at: null }), "settled");
+    assert.equal(reminderDoneItemState({ status: "archived", is_actionable: true, deleted_at: null }), "settled");
+    assert.equal(reminderDoneItemState({ status: "pending", is_actionable: true, deleted_at: null }), "open");
+    assert.equal(reminderDoneItemState({ status: "inbox", is_actionable: true, deleted_at: null }), "open");
+  });
+
+  it("a timed-out write whose item is already completed is not reported as a failure", async () => {
+    const outcome = await confirmReminderDoneOutcome("timeout", async () => "settled");
+    assert.equal(outcome, "no_change");
+    assert.equal(reminderDoneFallbackAfterWrite(outcome), "cancel");
+  });
+
+  it("a failed write whose item was completed/deleted elsewhere is treated as success", async () => {
+    const outcome = await confirmReminderDoneOutcome("failed", async () => reminderDoneItemState(null));
+    assert.equal(reminderDoneFallbackAfterWrite(outcome), "cancel");
+  });
+
+  it("still reports a failure when the item is really still open", async () => {
+    const outcome = await confirmReminderDoneOutcome("failed", async () => "open");
+    assert.equal(outcome, "failed");
+    assert.equal(reminderDoneFallbackAfterWrite(outcome), "present");
+  });
+
+  it("still reports a failure when the read-back errors or hangs (offline / no session)", async () => {
+    const offline = await confirmReminderDoneOutcome("failed", async () => {
+      throw new Error("network");
+    });
+    assert.equal(offline, "failed");
+    const hung = await confirmReminderDoneOutcome(
+      "timeout",
+      () => new Promise(() => undefined),
+      20,
+    );
+    assert.equal(hung, "timeout");
+  });
+
+  it("does not read back after a successful write or a no-op", async () => {
+    let reads = 0;
+    const read = async () => {
+      reads += 1;
+      return "open" as const;
+    };
+    assert.equal(await confirmReminderDoneOutcome("applied", read), "applied");
+    assert.equal(await confirmReminderDoneOutcome("no_change", read), "no_change");
+    assert.equal(reads, 0);
   });
 });

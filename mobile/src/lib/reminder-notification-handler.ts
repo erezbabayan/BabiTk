@@ -17,11 +17,14 @@ import { isWidgetRefreshPushPayload } from "../widget/widget-push";
 import { ANDROID_REMINDER_CHANNEL_ID, ensureAndroidReminderChannel } from "./local-notifications";
 import {
   buildReminderDoneFallbackNotification,
+  confirmReminderDoneOutcome,
   reminderDoneFallbackAfterWrite,
+  reminderDoneItemState,
   reminderDoneWriteOutcomeFromError,
   REMINDER_DONE_FALLBACK_DELAY_SECONDS,
   REMINDER_DONE_WRITE_TIMEOUT_MS,
   withDeadline,
+  type ReminderDoneItemState,
   type ReminderDoneWriteOutcome,
 } from "./reminder-done-fallback";
 import {
@@ -63,10 +66,17 @@ async function applyReminderAction(
   itemId: string,
   action: "done" | "hour" | "tomorrow",
 ): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
+  // «בוצע» with no usable session must surface as a failure (notice), not a silent no-op.
+  if (!isSupabaseConfigured) {
+    if (action === "done") throw new Error("reminder_done_not_configured");
+    return false;
+  }
   const supabase = requireSupabase();
   const { data: session } = await supabase.auth.getSession();
-  if (!session.session) return false;
+  if (!session.session) {
+    if (action === "done") throw new Error("reminder_done_no_session");
+    return false;
+  }
   if (action === "done") {
     const { data: updated, error: doneError } = await supabase
       .from("mindtasker_items")
@@ -94,6 +104,18 @@ async function applyReminderAction(
     .eq("id", itemId);
   if (updateError) throw updateError;
   return true;
+}
+
+/** Read-back used before reporting a failed «בוצע»: did the item land as done anyway? */
+async function readReminderDoneItemState(itemId: string): Promise<ReminderDoneItemState> {
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from("mindtasker_items")
+    .select("id, status, is_actionable, deleted_at")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (error) throw error;
+  return reminderDoneItemState(data);
 }
 
 async function scheduleReminderDoneFallback(itemId: string): Promise<void> {
@@ -192,9 +214,11 @@ export async function handleReminderActionResponse(
       error instanceof Error ? error.message : "unknown",
     );
     if (action === "done") {
-      await finishReminderDoneWrite(itemId, reminderDoneWriteOutcomeFromError(error)).catch(
-        () => undefined,
+      const outcome = await confirmReminderDoneOutcome(
+        reminderDoneWriteOutcomeFromError(error),
+        () => readReminderDoneItemState(itemId),
       );
+      await finishReminderDoneWrite(itemId, outcome).catch(() => undefined);
     }
   }
   return true;
