@@ -9,8 +9,8 @@
     "dev:expo": "node scripts/dev-supervisor.mjs --expo"
   },
   "devDependencies": {
-    "@types/node": "^25.9.3",
-    "netlify-cli": "^27.17.0",
+    "@types/node": "^25.9.12",
+    "netlify-cli": "^27.22.0",
     "typescript": "^5.8.3"
   },
   "overrides": {
