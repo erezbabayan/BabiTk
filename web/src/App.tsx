@@ -144,7 +144,6 @@ function DemoApp() {
       userId={userId}
       onLogoClick={goHome}
       onSettings={() => setSettingsOpen(true)}
-      onLogout={exitDemo}
       onCaptured={() => setCaptureTick((t) => t + 1)}
       beforeMain={
         <>
@@ -160,6 +159,7 @@ function DemoApp() {
               }}
               onUsageChanged={() => void refreshUsage()}
               onClose={() => setSettingsOpen(false)}
+              onLogout={exitDemo}
             />
           ) : null}
           {billingNotice ? (
@@ -552,7 +552,6 @@ function ConfiguredApp() {
       userId={userId}
       onLogoClick={goHome}
       onSettings={() => setSettingsOpen(true)}
-      onLogout={() => void handleLogout()}
       onCaptured={() => setCaptureTick((t) => t + 1)}
       beforeMain={
         <>
@@ -571,6 +570,7 @@ function ConfiguredApp() {
                 setSettingsOpen(false);
                 setSettingsSection("menu");
               }}
+              onLogout={() => void handleLogout()}
             />
           ) : null}
           <OnboardingWizard enabled={Boolean(userId)} userId={userId} summary={summary} />

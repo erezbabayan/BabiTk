@@ -59,11 +59,11 @@ export function SwipeableItemCard({
   const threshold = squares ? THRESHOLD_SQUARES : compact ? THRESHOLD_COMPACT : THRESHOLD;
   const actionWidthClass = squares ? "w-12 gap-0 px-0.5" : compact ? "w-14 gap-0 px-0.5" : "w-20 gap-0.5 px-1";
   const actionLabelClass = squares
-    ? "text-[8px] leading-none"
+    ? "text-[11px] leading-tight"
     : compact
-      ? "text-[9px]"
-      : "text-[11px] leading-tight";
-  const actionIconSize = squares ? 14 : compact ? 15 : 20;
+      ? "text-xs leading-tight"
+      : "text-xs leading-tight";
+  const actionIconSize = squares ? 18 : compact ? 18 : 20;
 
   useEffect(() => {
     offsetRef.current = offset;

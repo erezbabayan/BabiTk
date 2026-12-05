@@ -8,7 +8,6 @@
  * «תזכורת» dialog; the background task already handles them (widget redraw, or
  * a local notification with title/body/itemId that this helper will accept).
  */
-
 export type ReceivedNotificationContent = {
   title?: unknown;
   body?: unknown;
@@ -85,6 +84,7 @@ export function reminderAlertFromReceivedNotification(
   if (!content) return null;
   const data = parseReceivedNotificationData(content);
   if (data?.source === "in_app_echo") return null;
+  if (data?.source === "reminder_done_fallback") return null; // REMINDER_DONE_FALLBACK_SOURCE
   if (data?.source === "server_push" && data.kind === "widget_refresh") return null;
 
   const title = asNonEmptyString(content.title);

@@ -58,9 +58,9 @@ export function SourceIndicator({
 
 const styles = StyleSheet.create({
   ghostCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#e2e8f0",
     backgroundColor: "#fff",
@@ -68,9 +68,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   ghostCircleDense: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
   },
   ghostStatic: { borderColor: "#e2e8f0" },
   chip: {

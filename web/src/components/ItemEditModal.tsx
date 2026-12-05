@@ -214,7 +214,7 @@ export function ItemEditModal({ item, onClose, onSave }: ItemEditModalProps) {
           <button
             type="button"
             onClick={() => setExpanded((value) => !value)}
-            className="absolute left-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md border border-slate-200 text-[11px] text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700"
+            className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md border border-slate-200 text-sm text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700"
             title={expanded ? "הקטן תצוגה" : "הגדל תצוגה"}
             aria-label={expanded ? "הקטן תצוגה" : "הגדל תצוגה"}
             aria-pressed={expanded}
@@ -237,7 +237,7 @@ export function ItemEditModal({ item, onClose, onSave }: ItemEditModalProps) {
                   type="button"
                   onClick={() => setIsActionable(true)}
                   aria-pressed={isActionable}
-                  className={`flex-1 !rounded-md border !px-2 !py-1 !text-[11px] !font-semibold ${
+                  className={`flex-1 !min-h-11 !rounded-md border !px-2 !py-2 !text-sm !font-semibold ${
                     isActionable
                       ? "border-blue-500 bg-blue-50 text-blue-700"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -249,7 +249,7 @@ export function ItemEditModal({ item, onClose, onSave }: ItemEditModalProps) {
                   type="button"
                   onClick={() => setIsActionable(false)}
                   aria-pressed={!isActionable}
-                  className={`flex-1 !rounded-md border !px-2 !py-1 !text-[11px] !font-semibold ${
+                  className={`flex-1 !min-h-11 !rounded-md border !px-2 !py-2 !text-sm !font-semibold ${
                     !isActionable
                       ? "border-amber-500 bg-amber-50 text-amber-800"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -299,7 +299,7 @@ export function ItemEditModal({ item, onClose, onSave }: ItemEditModalProps) {
                 <label className="text-[10px] font-medium text-slate-500">רשימת משימות</label>
                 <button
                   type="button"
-                  className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800"
+                  className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-indigo-600 hover:text-indigo-800"
                   onClick={() => setChecklist((rows) => [...rows, newChecklistEntry("")])}
                 >
                   + שורה
@@ -337,7 +337,7 @@ export function ItemEditModal({ item, onClose, onSave }: ItemEditModalProps) {
                       />
                       <button
                         type="button"
-                        className="shrink-0 text-[11px] text-slate-400 hover:text-rose-600"
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-base text-slate-400 hover:text-rose-600"
                         onClick={() =>
                           setChecklist((rows) => rows.filter((row) => row.id !== entry.id))
                         }
@@ -374,14 +374,14 @@ export function ItemEditModal({ item, onClose, onSave }: ItemEditModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 !rounded-md border border-slate-300 !px-2 !py-1 !text-[11px] !font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="flex-1 !min-h-11 !rounded-md border border-slate-300 !px-2 !py-2 !text-sm !font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               disabled={saving}
             >
               ביטול
             </button>
             <button
               type="submit"
-              className="flex-1 !rounded-md bg-blue-600 !px-2 !py-1 !text-[11px] !font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="flex-1 !min-h-11 !rounded-md bg-blue-600 !px-2 !py-2 !text-sm !font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
               disabled={saving}
             >
               {saving ? "שומר..." : "שמור"}

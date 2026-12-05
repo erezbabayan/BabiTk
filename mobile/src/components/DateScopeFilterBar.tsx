@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 
 import type { BoardDateFilter } from "../lib/filter-items";
 
@@ -20,7 +20,7 @@ const CHIPS: Array<{
 
 export function DateScopeFilterBar({ value, onChange }: DateScopeFilterBarProps) {
   return (
-    <View style={styles.row}>
+    <>
       {CHIPS.map((chip) => {
         const active = value === chip.id;
         return (
@@ -36,29 +36,26 @@ export function DateScopeFilterBar({ value, onChange }: DateScopeFilterBarProps)
           </Pressable>
         );
       })}
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    gap: 4,
-    flexShrink: 0,
-  },
   chip: {
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#e2e8f0",
-    backgroundColor: "rgba(255,255,255,0.85)",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(226,232,240,0.95)",
+    backgroundColor: "rgba(255,255,255,0.78)",
+    paddingHorizontal: 11,
+    height: 32,
+    minHeight: 32,
+    alignItems: "center",
+    justifyContent: "center",
     flexShrink: 0,
   },
   chipActive: {
-    borderColor: "#93c5fd",
-    backgroundColor: "#eff6ff",
+    borderColor: "#0f172a",
+    backgroundColor: "#0f172a",
   },
   chipText: {
     fontSize: 12,
@@ -66,6 +63,6 @@ const styles = StyleSheet.create({
     color: "#64748b",
   },
   chipTextActive: {
-    color: "#1d4ed8",
+    color: "#fff",
   },
 });

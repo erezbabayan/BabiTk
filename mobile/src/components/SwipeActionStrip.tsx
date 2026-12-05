@@ -29,7 +29,7 @@ export function SwipeActionStrip({
       ]}
       accessibilityLabel={action.label}
     >
-      <NotebookSwipeIcon name={action.iconName} size={compact ? 14 : 22} color={palette.iconColor} />
+      <NotebookSwipeIcon name={action.iconName} size={compact ? 18 : 22} color={palette.iconColor} />
       <Text
         style={[
           styles.label,
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
   labelCompact: {
-    fontSize: 8,
-    lineHeight: 9,
+    fontSize: 11,
+    lineHeight: 13,
   },
 });

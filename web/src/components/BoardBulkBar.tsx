@@ -57,10 +57,10 @@ export function BoardBulkBar({
 
   return (
     <div
-      className="board-notebook-chrome flex shrink-0 flex-wrap items-center justify-end gap-1 px-0.5 py-1"
+      className="board-notebook-chrome flex shrink-0 flex-wrap items-center justify-end gap-2 px-0.5 py-1.5"
       data-no-drag-scroll
     >
-      <span className="text-[10px] font-semibold text-slate-600">
+      <span className="text-sm font-semibold text-slate-600">
         {items.length > 0 ? `${items.length} נבחרו` : "בחירה"}
       </span>
       <button
@@ -113,13 +113,15 @@ export function BoardBulkBar({
         onClick={() => onAction("sendToBoard")}
         className={`${base} border-blue-300 text-blue-800 hover:bg-blue-50`}
       />
-      <ActionButton
-        label="מחק"
-        count={counts.delete}
-        disabled={busy}
-        onClick={() => onAction("delete")}
-        className={`${base} border-red-300 text-red-700 hover:bg-red-50`}
-      />
+      <span className="ms-2 border-s border-slate-200 ps-2">
+        <ActionButton
+          label="מחק"
+          count={counts.delete}
+          disabled={busy}
+          onClick={() => onAction("delete")}
+          className={`${base} border-red-300 text-red-700 hover:bg-red-50`}
+        />
+      </span>
       <button type="button" disabled={busy} onClick={onExit} className={base}>
         סיום
       </button>

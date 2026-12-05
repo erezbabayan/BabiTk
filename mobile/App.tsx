@@ -29,6 +29,7 @@ import { SettingsScreen } from "./src/components/SettingsScreen";
 import { LoginScreen } from "./src/components/LoginScreen";
 import { BoardBrushMark, MindTaskerLogo, type BoardMarkTone } from "./src/components/MindTaskerLogo";
 import { TagFilterBar } from "./src/components/TagFilterBar";
+import { FilterChipsRow } from "./src/components/FilterChipsRow";
 import { PriorityFilterBar } from "./src/components/PriorityFilterBar";
 import { TagWheelPicker } from "./src/components/TagWheelPicker";
 import { TaskListsModal, type TaskListsModalMode } from "./src/components/TaskListsModal";
@@ -39,10 +40,12 @@ import { SwipeableItem } from "./src/components/SwipeableItem";
 import { BoardDateSortButton } from "./src/components/BoardDateSortButton";
 import { NotificationsPanel } from "./src/components/NotificationsPanel";
 import { ReminderAlertModal } from "./src/components/ReminderAlertModal";
+import { AppUpdateModal } from "./src/components/AppUpdateModal";
 import { BoardBulkBar } from "./src/components/BoardBulkBar";
 import { DateScopeFilterBar } from "./src/components/DateScopeFilterBar";
 import { usePushRegistration } from "./src/hooks/usePushRegistration";
 import { useReminderAlerts } from "./src/hooks/useReminderAlerts";
+import { useAppUpdate } from "./src/hooks/useAppUpdate";
 import { useReminderNotificationResponses } from "./src/hooks/useReminderNotificationResponses";
 import { fetchItemForOpen } from "./src/lib/reminder-open-item";
 import { parseWidgetLink } from "./src/widget/widget-model";
@@ -82,7 +85,7 @@ import { useBoardSearch } from "./src/hooks/useBoardSearch";
 import { useAuth } from "./src/hooks/useAuth";
 import { isDemoMode, isSupabaseConfigured } from "./src/lib/supabase";
 import { BOARD_TAB_LABELS, listViewTitle, emptyListMessage, searchPlaceholder, withItemCount } from "./src/lib/item-actions";
-import { boardToolbarBtn, boardToolbarText } from "./src/lib/board-toolbar";
+import { boardToolbarBtn, boardToolbarBtnActive, boardToolbarText } from "./src/lib/board-toolbar";
 import { applyBoardItemFilters, boardFiltersActive, isUnboundedBoardMatch, type BoardDateFilter } from "./src/lib/filter-items";
 import { parseChecklist, toggleChecklistEntry } from "./src/lib/checklist";
 import { isPriorityItem } from "./src/lib/item-priority";
@@ -175,6 +178,8 @@ function MainAppInner({
     notificationsEnabled ? userId : undefined,
     notificationsEnabled,
   );
+  // «יש גרסה חדשה»: checked once a day on open / return to foreground.
+  const appUpdate = useAppUpdate(true);
 
   const [snoozeItem, setSnoozeItem] = useState<MindtaskerItem | null>(null);
   const [moveItem, setMoveItem] = useState<MindtaskerItem | null>(null);
@@ -604,7 +609,7 @@ function MainAppInner({
       return (
         <View style={styles.tabHeaderActionsRow}>
           <TouchableOpacity
-            style={boardToolbarBtn}
+            style={[boardToolbarBtn, boardToolbarBtnActive(boardTone)]}
             onPress={() => {
               exitSelect();
               setListView("active");
@@ -613,7 +618,7 @@ function MainAppInner({
             <Text style={textStyle}>חזור</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={boardToolbarBtn}
+            style={[boardToolbarBtn, selecting && boardToolbarBtnActive(boardTone)]}
             onPress={() => (selecting ? exitSelect() : enterSelect(selectScope))}
           >
             <Text style={textStyle}>{selecting ? "סיום" : "בחר"}</Text>
@@ -631,10 +636,10 @@ function MainAppInner({
             setListView("archive");
           }}
         >
-          <Text style={textStyle}>ארכיון ({archiveCount})</Text>
+          <Text style={textStyle}>{`ארכיון ${archiveCount}`}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={boardToolbarBtn}
+          style={[boardToolbarBtn, selecting && boardToolbarBtnActive(boardTone)]}
           onPress={() => (selecting ? exitSelect() : enterSelect(selectScope))}
         >
           <Text style={textStyle}>{selecting ? "סיום" : "בחר"}</Text>
@@ -814,7 +819,6 @@ function MainAppInner({
         unreadNotifications={unreadNotifications ?? 0}
         onOpenNotifications={() => setNotificationsVisible(true)}
         onOpenSettings={() => setSettingsVisible(true)}
-        onSignOut={onSignOut}
         onLogoPress={goHome}
       />
 
@@ -893,22 +897,7 @@ function MainAppInner({
       >
       <View style={styles.tabHeaderWrap}>
         <View style={styles.tabHeaderTitleRow}>
-          {tab === "today" && listView === "active" && taskLists.enabled ? (
-            <TouchableOpacity
-              style={[boardToolbarBtn, styles.listBoardTextBtn]}
-              onPress={() => {
-                setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
-                setShowTaskLists(true);
-              }}
-              accessibilityLabel="הרשימה"
-              accessibilityRole="button"
-            >
-              <ListBoardIcon size={14} color="#2563eb" />
-              <Text style={boardToolbarText("blue")}>הרשימה</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.tabHeaderListActionsSpacer} />
-          )}
+          <View style={styles.tabHeaderListActionsSpacer} />
           <View style={styles.boardTitleBlock}>
             <Text
               style={styles.columnTitle}
@@ -920,8 +909,26 @@ function MainAppInner({
           </View>
         </View>
         {tab === "today" && listView === "active" ? (
+        <View style={styles.tabHeaderMetaRow}>
+          {taskLists.enabled ? (
+            <TouchableOpacity
+              style={[boardToolbarBtn, { flexDirection: "row-reverse" }]}
+              onPress={() => {
+                setTaskListsMode(activeTaskListsCount > 0 ? "existing" : "create");
+                setShowTaskLists(true);
+              }}
+              accessibilityLabel="הרשימה"
+              accessibilityRole="button"
+            >
+              <ListBoardIcon size={13} color="#1d4ed8" />
+              <Text style={boardToolbarText("blue")}>הרשימה</Text>
+            </TouchableOpacity>
+          ) : (
+            <View />
+          )}
+        {tab === "today" && listView === "active" ? (
           <View
-            style={[styles.taskViewToggle, { alignSelf: "flex-end" }]}
+            style={styles.taskViewToggle}
             accessibilityRole="radiogroup"
             accessibilityLabel="תצוגת משימות"
           >
@@ -967,10 +974,13 @@ function MainAppInner({
               );
             })}
           </View>
+        ) : (
+          <View />
+        )}
+        </View>
         ) : null}
-        <View style={styles.tabHeaderToolbar}>
+        <View style={styles.tabHeaderSearch}>
           <ColumnSearchBar
-            inline
             value={boardSearch.input}
             onChange={boardSearch.setInput}
             activeQuery={boardSearch.activeQuery}
@@ -980,6 +990,9 @@ function MainAppInner({
             tone={tab === "inbox" ? "slate" : tab === "today" ? "blue" : "orange"}
             loading={boardSearch.loading}
           />
+        </View>
+        <View style={styles.tabHeaderToolbar}>
+          <View style={styles.tabHeaderActions}>{renderAltViewControls()}</View>
           <BoardDateSortButton
             direction={dateSortByTab[tab]}
             onDirectionChange={(direction) =>
@@ -987,7 +1000,13 @@ function MainAppInner({
             }
             tone={boardTone}
           />
-          <View style={styles.tabHeaderActions}>{renderAltViewControls()}</View>
+          <TagFilterBar
+            tags={filterTags}
+            selected={selectedTag}
+            onSelect={(tag) => setTagByTab((current) => ({ ...current, [tab]: tag }))}
+            userTags={userTags}
+            tone={boardTone}
+          />
         </View>
       </View>
 
@@ -999,7 +1018,15 @@ function MainAppInner({
           tab === "notes" && styles.boardChromeOrange,
         ]}
       >
-        <View style={styles.boardFilterRow}>
+        <FilterChipsRow
+          fadeColor={
+            tab === "inbox"
+              ? "rgb(248,250,252)"
+              : tab === "today"
+                ? "rgb(239,246,255)"
+                : "rgb(255,247,237)"
+          }
+        >
           <DateScopeFilterBar
             value={dateFilter}
             onChange={(value) =>
@@ -1012,13 +1039,7 @@ function MainAppInner({
               setPriorityOnlyByTab((current) => ({ ...current, [tab]: active }))
             }
           />
-          <TagFilterBar
-            tags={filterTags}
-            selected={selectedTag}
-            onSelect={(tag) => setTagByTab((current) => ({ ...current, [tab]: tag }))}
-            userTags={userTags}
-          />
-        </View>
+        </FilterChipsRow>
         {selecting ? (
           <BoardBulkBar
             items={displayItems.filter((item) => selectedIds.has(item.id))}
@@ -1152,6 +1173,7 @@ function MainAppInner({
         onClose={() => setSettingsVisible(false)}
         onDataChanged={() => void board.refresh()}
         onUsageChanged={() => void refreshUsage()}
+        onSignOut={onSignOut}
       />
 
       {notificationsEnabled ? (
@@ -1234,6 +1256,9 @@ function MainAppInner({
           void reminderAlerts.acknowledge();
         }}
       />
+
+      {/* A reminder always goes first; the update prompt waits until it is closed. */}
+      <AppUpdateModal update={reminderAlerts.alert ? null : appUpdate} />
 
       {taskLists.enabled ? (
         <TaskListsModal
@@ -1459,6 +1484,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     paddingHorizontal: 4,
+    minHeight: 44,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
@@ -1558,39 +1584,52 @@ const styles = StyleSheet.create({
   },
   taskViewToggle: {
     flexDirection: "row",
-    height: 26,
+    height: 40,
+    minHeight: 40,
+    padding: 3,
     borderWidth: 1,
-    borderColor: "#93c5fd",
-    borderRadius: 6,
+    borderColor: "rgba(203,213,225,0.95)",
+    borderRadius: 999,
     overflow: "hidden",
-    backgroundColor: "#ffffff",
+    backgroundColor: "rgba(255,255,255,0.86)",
+    alignSelf: "flex-end",
+    flexShrink: 0,
   },
   taskViewOption: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 11,
+    height: 34,
+    minHeight: 34,
     justifyContent: "center",
-    backgroundColor: "#ffffff",
+    borderRadius: 999,
+    backgroundColor: "transparent",
   },
-  taskViewOptionDivider: {
-    borderLeftWidth: 1,
-    borderLeftColor: "#93c5fd",
-  },
+  taskViewOptionDivider: {},
   taskViewOptionActive: {
     backgroundColor: "#dbeafe",
   },
   taskViewText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "600",
     color: "#1d4ed8",
   },
   taskViewTextActive: {
-    color: "#1e40af",
+    color: "#1e3a8a",
   },
   tabHeaderTitleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 6,
-    marginBottom: 6,
+    marginBottom: 4,
+  },
+  tabHeaderMetaRow: {
+    flexDirection: "row",
+    flexWrap: "nowrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+    minHeight: 40,
+    marginBottom: 2,
   },
   tabHeaderListActions: {
     flexDirection: "row",
@@ -1601,14 +1640,20 @@ const styles = StyleSheet.create({
   tabHeaderListActionsSpacer: {
     flexGrow: 1,
   },
+  tabHeaderSearch: {
+    marginTop: 8,
+    width: "100%",
+    minWidth: 0,
+  },
   tabHeaderToolbar: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
-    rowGap: 8,
-    marginTop: 10,
-    flexWrap: "wrap",
+    justifyContent: "flex-start",
+    gap: 6,
+    marginTop: 8,
+    flexWrap: "nowrap",
+    overflow: "visible",
+    zIndex: 8,
   },
   listBoardTextBtn: {
     flexDirection: "row",
@@ -1621,14 +1666,14 @@ const styles = StyleSheet.create({
   tabHeaderActionsRow: {
     flexDirection: "row-reverse",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
     flexShrink: 0,
   },
   boardFilters: {
     flexShrink: 0,
     paddingHorizontal: BOARD_CHROME_INSET_PX,
-    paddingTop: 2,
-    paddingBottom: 6,
+    paddingTop: 8,
+    paddingBottom: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#e2e8f0",
   },

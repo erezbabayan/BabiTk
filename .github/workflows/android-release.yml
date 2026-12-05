@@ -129,6 +129,10 @@ jobs:
 
       - name: Build APK and AAB
         working-directory: mobile/android
+        env:
+          # Inlined into the JS bundle: the app compares it with the latest release tag
+          # (android-<sha>) to show «יש גרסה חדשה». Build step only.
+          EXPO_PUBLIC_BUILD_SHA: ${{ github.sha }}
         run: |
           chmod +x gradlew
           # Sideload APK follows ANDROID_ABIS (see workflow env). AAB stays universal.
