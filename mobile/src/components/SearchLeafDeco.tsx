@@ -11,7 +11,7 @@ export function SearchLeafDeco({ tone }: { tone: "slate" | "blue" | "orange" }) 
   const stroke = LEAF_STROKE[tone];
   return (
     <View style={styles.frame} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
         <Path d="M12 19.5V7" stroke={stroke} strokeWidth={1.4} strokeLinecap="round" />
         <Path
           d="M12 11.5c-2.8-1.2-4.5-3.2-4.8-5.5.8-2.2 3.5-3.2 4.8-1.5 1.3-1.7 4-0.7 4.8 1.5-.3 2.3-2 4.3-4.8 5.5z"
@@ -32,13 +32,8 @@ export function SearchLeafDeco({ tone }: { tone: "slate" | "blue" | "orange" }) 
 
 const styles = StyleSheet.create({
   frame: {
-    width: 18,
-    height: 18,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: "rgba(168, 162, 158, 0.75)",
-    borderRadius: 3,
-    backgroundColor: "rgba(255, 254, 251, 0.95)",
+    width: 22,
+    height: 22,
     alignItems: "center",
     justifyContent: "center",
   },

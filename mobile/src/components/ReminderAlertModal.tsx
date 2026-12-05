@@ -45,13 +45,13 @@ export function ReminderAlertModal({
               </Pressable>
             ) : null}
             <Pressable
-              style={styles.primary}
+              style={styles.open}
               onPress={() => {
                 onAcknowledge();
                 onOpen?.();
               }}
             >
-              <Text style={styles.primaryText}>פתח</Text>
+              <Text style={styles.openText}>פתח</Text>
             </Pressable>
             <Pressable style={styles.secondary} onPress={onAcknowledge}>
               <Text style={styles.secondaryText}>סמן כנקרא</Text>
@@ -67,7 +67,7 @@ export function ReminderAlertModal({
                   </Pressable>
                   <Pressable style={styles.snooze} onPress={() => onSnooze?.("tomorrow")}>
                     <Text style={styles.snoozeText} numberOfLines={1}>
-                      מחר ב-09:00
+                      מחר 09:00
                     </Text>
                   </Pressable>
                   <Pressable
@@ -134,28 +134,36 @@ const styles = StyleSheet.create({
   },
   actions: {
     marginTop: 18,
-    gap: 8,
+    gap: 10,
   },
-  primary: {
-    backgroundColor: "#d97706",
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  primaryText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   done: {
     backgroundColor: "#059669",
     borderRadius: 12,
-    paddingVertical: 12,
+    paddingVertical: 14,
+    minHeight: 48,
     alignItems: "center",
+    justifyContent: "center",
   },
-  doneText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  doneText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  open: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 12,
+    paddingVertical: 14,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+  },
+  openText: { color: "#334155", fontWeight: "700", fontSize: 16 },
   secondary: {
     borderWidth: 1,
     borderColor: "#e2e8f0",
     borderRadius: 12,
-    paddingVertical: 11,
+    paddingVertical: 12,
+    minHeight: 44,
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "#fff",
   },
   secondaryText: { color: "#334155", fontWeight: "600", fontSize: 14 },
@@ -167,19 +175,20 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   snoozeRow: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     flexWrap: "nowrap",
-    gap: 4,
+    gap: 8,
     alignItems: "stretch",
   },
   snooze: {
     flex: 1,
     minWidth: 0,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: "#fcd34d",
     borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 2,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#fffbeb",
@@ -187,9 +196,9 @@ const styles = StyleSheet.create({
   snoozeText: {
     color: "#92400e",
     fontWeight: "700",
-    fontSize: 12,
+    fontSize: 13,
     textAlign: "center",
   },
-  later: { paddingVertical: 8, alignItems: "center" },
-  laterText: { color: "#94a3b8", fontSize: 14 },
+  later: { paddingVertical: 12, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  laterText: { color: "#64748b", fontSize: 15, fontWeight: "600" },
 });

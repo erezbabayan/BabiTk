@@ -123,12 +123,14 @@ export function BoardBulkBar({
           />
         ) : null}
         {counts.delete > 0 ? (
-          <Chip
-            label={`מחק (${counts.delete})`}
-            tone="danger"
-            disabled={busy}
-            onPress={() => onAction("delete")}
-          />
+          <View style={styles.deleteSlot}>
+            <Chip
+              label={`מחק (${counts.delete})`}
+              tone="danger"
+              disabled={busy}
+              onPress={() => onAction("delete")}
+            />
+          </View>
         ) : null}
         <Chip label="סיום" disabled={busy} onPress={onExit} />
       </ScrollView>
@@ -143,21 +145,30 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row-reverse",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     paddingHorizontal: 2,
   },
   count: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "700",
     color: "#475569",
+  },
+  deleteSlot: {
+    marginEnd: 4,
+    marginStart: 8,
+    paddingStart: 8,
+    borderStartWidth: 1,
+    borderStartColor: "#e2e8f0",
   },
   chip: {
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#cbd5e1",
     backgroundColor: "#fff",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
   },
   chipDanger: {
     borderColor: "#fecaca",
@@ -171,7 +182,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   chipText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "700",
     color: "#334155",
   },

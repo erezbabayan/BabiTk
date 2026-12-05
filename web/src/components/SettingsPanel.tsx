@@ -40,6 +40,7 @@ interface SettingsPanelProps {
   onOpenPaywall: () => void;
   onClose: () => void;
   onUsageChanged?: () => void;
+  onLogout?: () => void;
   /** When true, User / WhatsApp / Calendar use the Supabase cloud account. */
   cloudAccount?: boolean;
   initialSection?: SettingsSection;
@@ -78,6 +79,7 @@ export function SettingsPanel({
   onOpenPaywall: _onOpenPaywall,
   onClose,
   onUsageChanged,
+  onLogout,
   cloudAccount,
   initialSection = "menu",
 }: SettingsPanelProps) {
@@ -119,7 +121,7 @@ export function SettingsPanel({
               <button
                 type="button"
                 onClick={() => setSection("menu")}
-                className="border border-slate-300 hover:bg-slate-50"
+                className="min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
               >
                 חזור
               </button>
@@ -127,7 +129,7 @@ export function SettingsPanel({
             <button
               type="button"
               onClick={onClose}
-              className="border border-slate-300 hover:bg-slate-50"
+              className="min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
             >
               סגור
             </button>
@@ -165,6 +167,15 @@ export function SettingsPanel({
               logo
               className="mt-3 block w-full rounded-lg border border-slate-300 py-3 text-center text-sm font-semibold text-slate-800 hover:bg-slate-50"
             />
+            {onLogout ? (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="mt-4 flex min-h-11 w-full items-center justify-center rounded-xl border border-red-200 bg-red-50 py-3 text-sm font-bold text-red-700 hover:bg-red-100"
+              >
+                התנתק
+              </button>
+            ) : null}
           </>
         ) : null}
 

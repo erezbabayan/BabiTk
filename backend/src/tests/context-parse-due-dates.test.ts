@@ -168,7 +168,7 @@ describe("itemNeedsContextParse skips items that are already parsed", () => {
           source: "app_voice",
           corrected_transcription: "נצאת תהם לריצה בשמונה בערב.",
         },
-      }),
+      }, { now: NOW }),
       true,
     );
     assert.equal(

@@ -32,11 +32,9 @@ export type ReminderActionButton = {
   identifier: string;
   buttonTitle: string;
   /**
-   * true: the tap brings BabiTk to the foreground and the write runs in the
-   * live app. With false, Android delivers the tap to a short-lived broadcast;
-   * once it returns the backgrounded app is frozen / loses network, so the
-   * Supabase write was cut off mid-way (seen in prod: the read reached the
-   * server, the update never did, the notification stayed).
+   * «בוצע» is false: the write is one short PATCH plus a delayed safety
+   * notification if it does not confirm (see reminder-done-fallback.ts).
+   * Snooze stays true — it still does a read-then-write, the #243 cut-off risk.
    */
   opensAppToForeground: boolean;
 };
@@ -44,7 +42,7 @@ export type ReminderActionButton = {
 const DONE_BUTTON: ReminderActionButton = {
   identifier: REMINDER_ACTION_DONE,
   buttonTitle: "בוצע",
-  opensAppToForeground: true,
+  opensAppToForeground: false,
 };
 const HOUR_BUTTON: ReminderActionButton = {
   identifier: REMINDER_ACTION_SNOOZE_HOUR,
@@ -195,7 +193,7 @@ export type HeadlessReminder = {
   title: string;
   body: string;
   categoryId: string;
-  data: { source: "server_push"; itemId: string; fireAt: string };
+  data: { source: "server_push"; itemId: string; fireAt: string; doneToken?: string };
 };
 
 /**
@@ -229,12 +227,22 @@ export function headlessReminderFromTaskPayload(payload: unknown): HeadlessRemin
   const body = typeof data.reminderBody === "string" && data.reminderBody.trim()
     ? data.reminderBody
     : "יש תזכורת שממתינה";
+  // Signed one-request «בוצע» token (tasks only). Kept in the local notification's data.
+  const doneToken =
+    categoryId === REMINDER_CATEGORY_TASK &&
+    typeof data.doneToken === "string" &&
+    data.doneToken.trim() &&
+    data.doneToken.length <= 512
+      ? data.doneToken.trim()
+      : null;
   return {
     // Same reminder twice (retry, task run twice) replaces instead of stacking.
     identifier: `server_reminder_${itemId}_${fireAt.replace(/[^0-9A-Za-z]/g, "")}`,
     title,
     body,
     categoryId,
-    data: { source: "server_push", itemId, fireAt },
+    data: doneToken
+      ? { source: "server_push", itemId, fireAt, doneToken }
+      : { source: "server_push", itemId, fireAt },
   };
 }

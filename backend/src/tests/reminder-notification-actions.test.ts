@@ -64,11 +64,17 @@ describe("reminder notification categories", () => {
     }
   });
 
-  it("every button brings the app to the foreground so the write is not cut off", () => {
-    // With opensAppToForeground false the tap runs in a short-lived broadcast; the
-    // backgrounded app was frozen after the read and the update never reached Supabase.
-    for (const buttons of Object.values(REMINDER_CATEGORY_BUTTONS)) {
-      for (const button of buttons) assert.equal(button.opensAppToForeground, true, button.identifier);
+  it("only «בוצע» stays in the background; snooze still opens the app", () => {
+    // «בוצע» is a single PATCH plus a delayed safety notice (reminder-done-fallback).
+    // Snooze is still a read-then-write, so it keeps opening the app (#243).
+    const done = REMINDER_CATEGORY_BUTTONS[REMINDER_CATEGORY_TASK]?.find((b) => b.identifier === REMINDER_ACTION_DONE);
+    assert.equal(done?.opensAppToForeground, false);
+    for (const button of REMINDER_CATEGORY_BUTTONS[REMINDER_CATEGORY_TASK] ?? []) {
+      if (button.identifier === REMINDER_ACTION_DONE) continue;
+      assert.equal(button.opensAppToForeground, true, button.identifier);
+    }
+    for (const button of REMINDER_CATEGORY_BUTTONS[REMINDER_CATEGORY_NOTE] ?? []) {
+      assert.equal(button.opensAppToForeground, true, button.identifier);
     }
   });
 
