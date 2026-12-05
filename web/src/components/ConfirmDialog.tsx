@@ -44,8 +44,8 @@ export function ConfirmDialog({
   const messageLines = message.split("\n").filter((line) => line.length > 0);
 
   const confirmClass = isDanger
-    ? "min-w-[4.5rem] rounded-lg border border-orange-700/40 bg-[#ea580c] px-3 py-1.5 text-center text-xs font-bold text-white hover:bg-[#c2410c]"
-    : "min-w-[4.5rem] rounded-lg border border-stone-800 bg-stone-900 px-3 py-1.5 text-center text-xs font-bold text-white hover:bg-stone-800";
+    ? "min-h-11 min-w-[6rem] rounded-lg border border-orange-700/40 bg-[#ea580c] px-4 py-2.5 text-center text-sm font-bold text-white hover:bg-[#c2410c]"
+    : "min-h-11 min-w-[6rem] rounded-lg border border-stone-800 bg-stone-900 px-4 py-2.5 text-center text-sm font-bold text-white hover:bg-stone-800";
 
   return createPortal(
     <div
@@ -92,7 +92,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="min-w-[4.5rem] rounded-lg border border-stone-300/80 bg-white px-3 py-1.5 text-center text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            className="min-h-11 min-w-[6rem] rounded-lg border border-stone-300/80 bg-white px-4 py-2.5 text-center text-sm font-semibold text-stone-700 hover:bg-stone-50"
           >
             {cancelLabel}
           </button>

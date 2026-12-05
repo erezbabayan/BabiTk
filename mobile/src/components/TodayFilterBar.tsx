@@ -26,7 +26,10 @@ const styles = StyleSheet.create({
     borderColor: "#e2e8f0",
     backgroundColor: "rgba(255,255,255,0.85)",
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
     flexShrink: 0,
   },
   chipActive: {
@@ -34,7 +37,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#eff6ff",
   },
   chipText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     color: "#64748b",
   },

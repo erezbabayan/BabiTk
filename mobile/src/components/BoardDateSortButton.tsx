@@ -1,5 +1,5 @@
 import { Text, TouchableOpacity, View } from "react-native";
-import { boardToolbarBtn, boardToolbarText } from "../lib/board-toolbar";
+import { boardToolbarBtn, boardToolbarBtnActive, boardToolbarText } from "../lib/board-toolbar";
 import {
   nextDateSortDirection,
   type BoardDateSortDirection,
@@ -12,12 +12,6 @@ interface BoardDateSortButtonProps {
   onDirectionChange: (direction: BoardDateSortDirection) => void;
   tone?: BoardToolbarTone;
 }
-
-const activeBg: Record<BoardToolbarTone, string> = {
-  slate: "#f1f5f9",
-  blue: "#dbeafe",
-  orange: "#ffedd5",
-};
 
 function iconTone(tone: BoardToolbarTone): NotebookIconTone {
   if (tone === "blue") return "blue";
@@ -41,8 +35,8 @@ export function BoardDateSortButton({
     <TouchableOpacity
       style={[
         boardToolbarBtn,
-        direction ? { backgroundColor: activeBg[tone] } : null,
-        { flexDirection: "row-reverse", alignItems: "center", gap: 4 },
+        direction ? boardToolbarBtnActive(tone) : null,
+        { flexDirection: "row-reverse" },
       ]}
       onPress={() => onDirectionChange(nextDateSortDirection(direction))}
       accessibilityRole="button"
@@ -50,7 +44,7 @@ export function BoardDateSortButton({
       accessibilityState={{ selected: direction !== null }}
     >
       <NotebookIcon name="sort" size={12} tone={iconTone(tone)} />
-      <Text style={boardToolbarText(tone)}>לפי תאריך</Text>
+      <Text style={boardToolbarText(tone)}>תאריך</Text>
     </TouchableOpacity>
   );
 }

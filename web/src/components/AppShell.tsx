@@ -20,7 +20,6 @@ interface AppShellProps {
   userId: string | null;
   onLogoClick?: () => void;
   onSettings: () => void;
-  onLogout: () => void;
   onCaptured: () => void;
   onOpenNotificationItem?: (itemId: string) => void;
   beforeMain?: ReactNode;
@@ -32,7 +31,6 @@ function AppShellChrome({
   userId,
   onLogoClick,
   onSettings,
-  onLogout,
   onCaptured,
   onOpenNotificationItem,
   beforeMain,
@@ -77,29 +75,6 @@ function AppShellChrome({
               </svg>
               <span className="hidden sm:inline">הגדרות</span>
             </button>
-            <button
-              type="button"
-              className="app-header-nav-link"
-              onClick={onLogout}
-              aria-label="התנתק"
-              title="התנתק"
-            >
-              <svg
-                className="h-5 w-5 sm:hidden"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-              <span className="hidden sm:inline">התנתק</span>
-            </button>
           </>
         }
       >
@@ -143,7 +118,6 @@ function AppShellWithNotifications({
   userId,
   onLogoClick,
   onSettings,
-  onLogout,
   onCaptured,
   onOpenNotificationItem,
   beforeMain,
@@ -177,7 +151,6 @@ function AppShellWithNotifications({
         userId={userId}
         onLogoClick={onLogoClick}
         onSettings={onSettings}
-        onLogout={onLogout}
         onCaptured={onCaptured}
         onOpenNotificationItem={onOpenNotificationItem}
         beforeMain={beforeMain}
@@ -185,7 +158,7 @@ function AppShellWithNotifications({
           notifications.notifyInApp ? (
             <button
               type="button"
-              className="app-header-bell relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-300/80 bg-white/70 text-stone-800 shadow-sm transition hover:bg-stone-100 hover:text-stone-950 sm:h-9 sm:w-9 lg:w-auto lg:gap-1.5 lg:px-2.5"
+              className="app-header-bell relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-stone-300/80 bg-white/70 text-stone-800 shadow-sm transition hover:bg-stone-100 hover:text-stone-950 sm:h-11 sm:w-11 lg:w-auto lg:gap-1.5 lg:px-3"
               onClick={openNotificationsPanel}
               aria-label="מרכז התראות"
               title="מרכז התראות — תזכורות"

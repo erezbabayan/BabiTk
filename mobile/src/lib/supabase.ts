@@ -20,6 +20,10 @@ export const isSupabaseConfigured =
   isValidSupabaseUrl(supabaseUrl) &&
   !supabaseUrl.includes("[project-ref]");
 
+/** Project URL and public anon key, for plain fetch calls that must not use the session. */
+export const supabaseProjectUrl = supabaseUrl;
+export const supabasePublicAnonKey = supabaseAnonKey;
+
 export const isDemoMode = process.env.EXPO_PUBLIC_DEMO_MODE === "true";
 
 /** When true, show a quick demo entry option alongside normal login. */

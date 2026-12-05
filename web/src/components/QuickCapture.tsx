@@ -235,14 +235,14 @@ export function QuickCapture({ userId, onCaptured, variant = "compact" }: QuickC
       : `0:${String(recordSeconds % 60).padStart(2, "0")}`;
 
   const mediaButtons = (
-    <div className="quick-capture-media flex shrink-0 items-center gap-1">
+    <div className="quick-capture-media flex shrink-0 items-center gap-2.5">
       <button
         type="button"
         onClick={() => void handleRecordPress()}
         disabled={loading || (!mediaSupported && !isRecording)}
         aria-label={isRecording ? "עצור הקלטה" : "הקלטה קולית"}
         title={isRecording ? `מקליט ${recordLabel}` : "הקלטה קולית"}
-        className={`quick-capture-media-btn flex h-9 w-9 items-center justify-center rounded-lg outline-none transition disabled:opacity-45 sm:h-10 sm:w-10 ${
+        className={`quick-capture-media-btn flex h-11 w-11 items-center justify-center rounded-xl outline-none transition disabled:opacity-45 sm:h-12 sm:w-12 ${
           isRecording
             ? "bg-red-500 text-white shadow-sm"
             : "bg-stone-100 text-stone-600 hover:bg-stone-200"
@@ -260,7 +260,7 @@ export function QuickCapture({ userId, onCaptured, variant = "compact" }: QuickC
         disabled={loading || isRecording}
         aria-label="סריקת תמונה"
         title="צלם או בחר תמונה"
-        className="quick-capture-media-btn flex h-9 w-9 items-center justify-center rounded-lg bg-stone-100 text-stone-600 outline-none transition hover:bg-stone-200 disabled:opacity-45 sm:h-10 sm:w-10"
+        className="quick-capture-media-btn flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100 text-stone-600 outline-none transition hover:bg-stone-200 disabled:opacity-45 sm:h-12 sm:w-12"
       >
         <NotebookIcon name="image" size={16} tone="slate" />
       </button>
@@ -284,7 +284,7 @@ export function QuickCapture({ userId, onCaptured, variant = "compact" }: QuickC
             disabled={loading || !canSubmit}
             aria-label="קלוט"
             title={canSubmit ? "קלוט" : "הקלד לפחות 3 תווים"}
-            className="quick-capture-submit flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-2 outline-none disabled:cursor-not-allowed disabled:opacity-45 sm:px-3"
+            className="quick-capture-submit flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 py-2.5 outline-none disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-12 sm:px-3.5"
           >
             {loading ? (
               <MindTaskerLogo size="capture" variant="mark" thinking />

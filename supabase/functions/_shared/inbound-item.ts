@@ -10,3 +10,11 @@ export {
   type IngestSourceType,
 } from "../../../shared/ingest/supabaseIngestRows.ts";
 export { withContextParsedAt, CONTEXT_PARSED_AT_KEY } from "../../../shared/ingest/contextParsedAt.ts";
+
+export {
+  normalizeItemPresentation,
+  normalizeItemPresentationAsync,
+  presentInboundRows,
+  shouldKeepClientTitle,
+  deterministicItemTitle,
+} from "../../../shared/ingest/normalizeItemPresentation.ts";

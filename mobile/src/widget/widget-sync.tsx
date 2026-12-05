@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { requestWidgetUpdate } from "react-native-android-widget";
+import { getWidgetInfo, requestWidgetUpdateById } from "react-native-android-widget";
 import { BabiTkWidget } from "./BabiTkWidget";
 import {
   buildWidgetSnapshot,
@@ -10,19 +10,24 @@ import {
   type WidgetBoard,
   type WidgetSourceItem,
 } from "./widget-model";
+import { redrawAllWidgets } from "./widget-draw";
 import { readWidgetBoard, readWidgetSnapshot, writeWidgetSnapshot } from "./widget-storage";
 
+/** Redraw every placed widget and wait until the draws really happened (see widget-draw.ts). */
 async function redrawWidgets(): Promise<void> {
   const snapshot = await readWidgetSnapshot();
-  const boards = new Map<number, WidgetBoard>();
-  await requestWidgetUpdate({
-    widgetName: WIDGET_NAME,
-    renderWidget: async (info) => {
-      const board = boards.get(info.widgetId) ?? (await readWidgetBoard(info.widgetId));
-      boards.set(info.widgetId, board);
-      return <BabiTkWidget snapshot={snapshot} board={board} size={widgetSizeForHeight(info.height)} />;
-    },
-    widgetNotFound: () => undefined,
+  await redrawAllWidgets({
+    listWidgets: () => getWidgetInfo(WIDGET_NAME),
+    drawOne: (info) =>
+      requestWidgetUpdateById({
+        widgetName: WIDGET_NAME,
+        widgetId: info.widgetId,
+        renderWidget: async (current) => {
+          const board = await readWidgetBoard(current.widgetId);
+          return <BabiTkWidget snapshot={snapshot} board={board} size={widgetSizeForHeight(current.height)} />;
+        },
+        widgetNotFound: () => undefined,
+      }),
   });
 }
 
