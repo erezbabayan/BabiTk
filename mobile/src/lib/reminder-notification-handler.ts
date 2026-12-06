@@ -22,6 +22,7 @@ import {
   buildReminderDoneServerRequest,
   completeReminderDone,
   reminderDoneOutcomeFromServer,
+  reminderDoneTap,
   reminderDoneTokenFromContent,
 } from "./reminder-done-server";
 import { isWidgetRefreshPushPayload } from "../widget/widget-push";
@@ -252,31 +253,28 @@ export async function handleReminderActionResponse(
       () => undefined,
     );
   if (action === "done") {
-    // Signed path first, before any other native call: the background process
-    // only lives a few seconds after the tap. No pre-scheduled safety notice on
-    // this path (it fired falsely when the process froze right after a
-    // successful write). The reminder stays in the tray until the write is
-    // confirmed, so a cut-off tap is visible and can simply be pressed again.
-    const { outcome, via } = await completeReminderDone({
-      token: reminderDoneTokenFromContent(response.notification?.request?.content),
-      fast: (token) => completeViaSignedToken(itemId, token),
-      beforeSession: async () => {
-        // Session path (old pushes, or the signed call was not confirmed): keep the #260 safety net.
-        await scheduleReminderDoneFallback(itemId).catch(() => undefined);
-        await dismissReminder();
-      },
-      session: () => completeViaSession(itemId),
-      onFastError: (error) =>
-        console.warn(
-          "[reminder-action] signed done failed:",
-          error instanceof Error ? error.message : "unknown",
-        ),
+    // 1) the signed request leaves first, 2) the reminder disappears at once,
+    // 3) we wait for the answer. The background process may be frozen right
+    // after the write; feedback must not wait for the answer (6 Dec).
+    const { outcome, via } = await reminderDoneTap({
+      start: () =>
+        completeReminderDone({
+          token: reminderDoneTokenFromContent(response.notification?.request?.content),
+          fast: (token) => completeViaSignedToken(itemId, token),
+          // Session path (old pushes, or the signed call was not confirmed): keep the #260 safety net.
+          beforeSession: () => scheduleReminderDoneFallback(itemId),
+          session: () => completeViaSession(itemId),
+          onFastError: (error) =>
+            console.warn(
+              "[reminder-action] signed done failed:",
+              error instanceof Error ? error.message : "unknown",
+            ),
+        }),
+      dismiss: dismissReminder,
     });
     if (outcome === "failed" || outcome === "timeout") handled.delete(key);
-    if (via === "signed") {
-      await dismissReminder();
-      return true;
-    }
+    // Signed success: nothing was scheduled, nothing to cancel.
+    if (via === "signed") return true;
     await finishReminderDoneWrite(itemId, outcome).catch(() => undefined);
     return true;
   }
