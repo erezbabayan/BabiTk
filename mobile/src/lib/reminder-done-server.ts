@@ -111,3 +111,21 @@ export async function completeReminderDone(deps: {
   if (deps.beforeSession) await deps.beforeSession().catch(() => undefined);
   return { outcome: await deps.session(), via: "session" };
 }
+
+/**
+ * Tap order for «בוצע»: start the write FIRST (the request leaves before any
+ * other await), then dismiss the reminder right away so the tap visibly does
+ * something, then wait for the result. Android freezes the background process
+ * a few seconds after the tap — on 6 Dec the write landed (200) but the
+ * dismiss queued after it never ran, so «nothing happened» on screen.
+ */
+export async function reminderDoneTap<T>(deps: {
+  start: () => Promise<T>;
+  dismiss: () => Promise<unknown>;
+}): Promise<T> {
+  const pending = deps.start();
+  // Keep a rejection from surfacing as unhandled while we dismiss.
+  pending.catch(() => undefined);
+  await deps.dismiss().catch(() => undefined);
+  return pending;
+}

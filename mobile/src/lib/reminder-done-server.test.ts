@@ -6,6 +6,7 @@ import {
   completeReminderDone,
   REMINDER_DONE_FAST_TIMEOUT_MS,
   reminderDoneOutcomeFromServer,
+  reminderDoneTap,
   reminderDoneTokenFromContent,
 } from "./reminder-done-server.ts";
 import {
@@ -180,6 +181,61 @@ describe("signed one-request «בוצע» (mobile)", () => {
       session: async () => "applied",
     });
     assert.deepEqual(result, { outcome: "applied", via: "session" });
+  });
+
+  it("tap order: the request starts before the reminder is dismissed, and the dismiss does not wait for the answer", async () => {
+    const order: string[] = [];
+    let release: (v: string) => void = () => undefined;
+    const answer = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const tap = reminderDoneTap({
+      start: () => {
+        order.push("request");
+        return answer;
+      },
+      dismiss: async () => {
+        order.push("dismiss");
+      },
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    // Answer still pending, reminder already gone (6 Dec: frozen after the write, dismiss never ran).
+    assert.deepEqual(order, ["request", "dismiss"]);
+    release("applied");
+    assert.equal(await tap, "applied");
+  });
+
+  it("the signed request leaves synchronously, before any await in the orchestrator", () => {
+    let sent = false;
+    void completeReminderDone({
+      token: TOKEN,
+      fast: async () => {
+        sent = true;
+        return "applied";
+      },
+      session: async () => "applied",
+    });
+    assert.equal(sent, true);
+  });
+
+  it("a failing dismiss does not lose the write result; a failing write still reaches the caller", async () => {
+    assert.equal(
+      await reminderDoneTap({
+        start: async () => "applied",
+        dismiss: async () => {
+          throw new Error("dismiss failed");
+        },
+      }),
+      "applied",
+    );
+    await assert.rejects(() =>
+      reminderDoneTap({
+        start: async () => {
+          throw new Error("boom");
+        },
+        dismiss: async () => undefined,
+      }),
+    );
   });
 });
 
