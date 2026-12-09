@@ -49,7 +49,7 @@ import {
 } from "../_shared/voice-ingest.ts";
 import { catchUpCaptureVoice } from "../_shared/whatsapp-history-catchup.ts";
 import { markWhatsAppInboundSeen } from "../_shared/whatsapp-group-catchup-cron.ts";
-import { sendGreenApiText } from "../_shared/green-api-send.ts";
+import { sendCaptureConfirmation, sendGreenApiText } from "../_shared/green-api-send.ts";
 import {
   addHoursIso,
   buildCaptureConfirmation,
@@ -748,10 +748,12 @@ async function finishWhatsAppVoiceItem(
     }
     await applyVoiceTranscription(supabase, pending, transcribed);
     await rememberLastItemIds(supabase, user.id, [pending.id]);
-    await sendGreenApiText(
+    await sendCaptureConfirmation(
       gateway,
       replyChatId(message),
+      message.messageId,
       buildCaptureConfirmation([{ title: transcribed.title }]),
+      1,
     );
   } catch (error) {
     console.error("background whatsapp asr failed", error);
@@ -1171,10 +1173,12 @@ Deno.serve(async (req) => {
     const title = result?.title ?? pending.title;
     if (result && !needsOcrTranscription(title, result.content)) {
       await rememberLastItemIds(supabase, userId, [pending.id]);
-      await sendGreenApiText(
+      await sendCaptureConfirmation(
         ocrGateway,
         replyChatId(message),
+        message.messageId,
         buildCaptureConfirmation([{ title }]),
+        1,
       );
     }
     return json({ ok: Boolean(result), title });
@@ -1334,10 +1338,12 @@ Deno.serve(async (req) => {
           user.id,
           captured.map((row) => row.id),
         );
-        await sendGreenApiText(
+        await sendCaptureConfirmation(
           gateway,
           replyChatId(message),
+          message.messageId,
           buildCaptureConfirmation(captured),
+          captured.length,
         );
         await maybeSendGroupMenu({
           supabase,

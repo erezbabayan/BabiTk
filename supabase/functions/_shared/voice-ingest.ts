@@ -35,7 +35,7 @@ import {
   withVoiceAsrAttempt,
 } from "./voice-asr-attempts.ts";
 import { loadAllowedTagNames, parseIncomingMessage } from "./parse-incoming-message.ts";
-import { sendGreenApiText } from "./green-api-send.ts";
+import { sendCaptureConfirmation } from "./green-api-send.ts";
 import { queueCalendarSync } from "./google-calendar.ts";
 import { buildCaptureConfirmation } from "./whatsapp-intents.ts";
 import {
@@ -744,10 +744,12 @@ async function sendVoiceCaptureConfirmation(
     (await resolveCaptureChatId(supabase, row.user_id));
   if (!chatId) return;
   await rememberWhatsAppLastItemIds(supabase, row.user_id, [row.id]);
-  await sendGreenApiText(
+  await sendCaptureConfirmation(
     gateway ?? (await loadUserGateway(supabase, row.user_id)),
     chatId,
+    metadataString(row.metadata, "whatsapp_message_id"),
     buildCaptureConfirmation([{ title: transcribed.title }]),
+    1,
   );
 }
 
