@@ -1,14 +1,19 @@
 /**
  * Action buttons on item reminder notifications (Android).
  *
- * «בוצע» does not open the app (opensAppToForeground: false). The write is one
- * short PATCH, and a delayed local notice is the safety net if the process is
- * frozen mid-update (#243). Snooze buttons still open the app (read-then-write).
+ * «בוצע» does not open the app (opensAppToForeground: false). Every tap is
+ * persisted as a pending done (reminder-done-queue.ts), sent at once (signed
+ * request, then session PATCH) and retried on the next JS wake until the server
+ * confirms. The failure notice is shown only from a live process after a read
+ * proves the item is still open — never pre-scheduled in the OS, which fired
+ * falsely when Android froze the process after a successful write (9 Dec).
+ * Snooze buttons still open the app (read-then-write).
  * The live-app listener and the headless task share `handled`. Defined at
  * module scope so a killed-app run registers the task. Writes use the signed-in
  * Supabase client (RLS: own rows only).
  */
 import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 
@@ -20,24 +25,36 @@ import {
 } from "./supabase";
 import {
   buildReminderDoneServerRequest,
-  completeReminderDone,
+  REMINDER_DONE_FAST_TIMEOUT_MS,
   reminderDoneOutcomeFromServer,
   reminderDoneTap,
   reminderDoneTokenFromContent,
 } from "./reminder-done-server";
+import {
+  appendDoneLog,
+  attemptPendingDone,
+  createSerialQueue,
+  decideAfterAttempt,
+  DONE_LOG_STORAGE_KEY,
+  parseDoneLog,
+  parsePendingDones,
+  PENDING_DONE_STORAGE_KEY,
+  removePendingDone,
+  upsertPendingDone,
+  type AttemptDeps,
+  type AttemptResult,
+  type DoneLogEntry,
+  type PendingDone,
+} from "./reminder-done-queue";
 import { isWidgetRefreshPushPayload } from "../widget/widget-push";
 import { ANDROID_REMINDER_CHANNEL_ID, ensureAndroidReminderChannel } from "./local-notifications";
 import {
   buildReminderDoneFallbackNotification,
-  confirmReminderDoneOutcome,
-  reminderDoneFallbackAfterWrite,
   reminderDoneItemState,
-  reminderDoneWriteOutcomeFromError,
-  REMINDER_DONE_FALLBACK_DELAY_SECONDS,
+  REMINDER_DONE_VERIFY_TIMEOUT_MS,
   REMINDER_DONE_WRITE_TIMEOUT_MS,
   withDeadline,
   type ReminderDoneItemState,
-  type ReminderDoneWriteOutcome,
 } from "./reminder-done-fallback";
 import {
   buildReminderActionPatch,
@@ -143,27 +160,6 @@ async function completeViaSignedToken(
   return reminderDoneOutcomeFromServer(response.status, body);
 }
 
-/** Session path (#260/#267): conditional PATCH, then read-back before reporting a failure. */
-async function completeViaSession(itemId: string): Promise<ReminderDoneWriteOutcome> {
-  try {
-    const applied = await withDeadline(
-      applyReminderAction(itemId, "done"),
-      REMINDER_DONE_WRITE_TIMEOUT_MS,
-    );
-    if (!applied) console.warn("[reminder-action] no change: done");
-    return applied ? "applied" : "no_change";
-  } catch (error) {
-    console.warn(
-      "[reminder-action] failed:",
-      error instanceof Error ? error.message : "unknown",
-    );
-    return confirmReminderDoneOutcome(
-      reminderDoneWriteOutcomeFromError(error),
-      () => readReminderDoneItemState(itemId),
-    );
-  }
-}
-
 /** Read-back used before reporting a failed «בוצע»: did the item land as done anyway? */
 async function readReminderDoneItemState(itemId: string): Promise<ReminderDoneItemState> {
   const supabase = requireSupabase();
@@ -174,29 +170,6 @@ async function readReminderDoneItemState(itemId: string): Promise<ReminderDoneIt
     .maybeSingle();
   if (error) throw error;
   return reminderDoneItemState(data);
-}
-
-async function scheduleReminderDoneFallback(itemId: string): Promise<void> {
-  if (Platform.OS === "android") await ensureAndroidReminderChannel();
-  const notice = buildReminderDoneFallbackNotification(itemId);
-  await Notifications.scheduleNotificationAsync({
-    identifier: notice.identifier,
-    content: {
-      title: notice.title,
-      body: notice.body,
-      data: notice.data,
-      sound: true,
-      ...(Platform.OS === "android"
-        ? { priority: Notifications.AndroidNotificationPriority.HIGH }
-        : {}),
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds: REMINDER_DONE_FALLBACK_DELAY_SECONDS,
-      repeats: false,
-      ...(Platform.OS === "android" ? { channelId: ANDROID_REMINDER_CHANNEL_ID } : {}),
-    },
-  });
 }
 
 async function cancelReminderDoneFallback(itemId: string): Promise<void> {
@@ -224,12 +197,115 @@ async function presentReminderDoneFallbackNow(itemId: string): Promise<void> {
   });
 }
 
-async function finishReminderDoneWrite(itemId: string, outcome: ReminderDoneWriteOutcome): Promise<void> {
-  if (reminderDoneFallbackAfterWrite(outcome) === "cancel") {
-    await cancelReminderDoneFallback(itemId);
+const pendingSerial = createSerialQueue();
+const logSerial = createSerialQueue();
+/** Items with an attempt running in this JS runtime (tap or flush). */
+const inFlight = new Set<string>();
+/** Same item «בוצע» seen again within this window (listener + task, replay): skip. */
+const RECENT_DONE_WINDOW_MS = 60_000;
+const recentDone = new Map<string, number>();
+
+async function loadPendingDones(): Promise<PendingDone[]> {
+  return parsePendingDones(await AsyncStorage.getItem(PENDING_DONE_STORAGE_KEY));
+}
+
+function mutatePendingDones(change: (list: PendingDone[]) => PendingDone[]): Promise<void> {
+  return pendingSerial(async () => {
+    const next = change(await loadPendingDones());
+    await AsyncStorage.setItem(PENDING_DONE_STORAGE_KEY, JSON.stringify(next));
+  });
+}
+
+/** On-device path log (last 40 events, no tokens): what each «בוצע» did. */
+function logDone(itemId: string, event: string): void {
+  void logSerial(async () => {
+    const log = parseDoneLog(await AsyncStorage.getItem(DONE_LOG_STORAGE_KEY));
+    await AsyncStorage.setItem(
+      DONE_LOG_STORAGE_KEY,
+      JSON.stringify(appendDoneLog(log, { at: Date.now(), item: itemId, event })),
+    );
+  }).catch(() => undefined);
+}
+
+export async function readReminderDoneLog(): Promise<DoneLogEntry[]> {
+  return parseDoneLog(await AsyncStorage.getItem(DONE_LOG_STORAGE_KEY).catch(() => null));
+}
+
+function pendingDoneDeps(itemId: string): AttemptDeps {
+  return {
+    // completeViaSignedToken calls fetch before its first await: the request leaves now.
+    signed: (token) => withDeadline(completeViaSignedToken(itemId, token), REMINDER_DONE_FAST_TIMEOUT_MS),
+    session: () => withDeadline(applyReminderAction(itemId, "done"), REMINDER_DONE_WRITE_TIMEOUT_MS),
+    readState: () => withDeadline(readReminderDoneItemState(itemId), REMINDER_DONE_VERIFY_TIMEOUT_MS),
+    log: (event) => logDone(itemId, event),
+  };
+}
+
+async function settlePendingDone(entry: PendingDone, result: AttemptResult): Promise<void> {
+  const decision = decideAfterAttempt(entry, result, Date.now());
+  logDone(entry.itemId, `${result}:${decision.action}`);
+  if (decision.action === "clear") {
+    await mutatePendingDones((list) => removePendingDone(list, entry.itemId));
+    // A notice from an earlier attempt (or an old build's scheduled one) is now wrong: remove it.
+    await cancelReminderDoneFallback(entry.itemId);
     return;
   }
-  await presentReminderDoneFallbackNow(itemId);
+  if (decision.action === "drop") {
+    await mutatePendingDones((list) => removePendingDone(list, entry.itemId));
+    if (decision.notify) await presentReminderDoneFallbackNow(entry.itemId);
+    return;
+  }
+  const kept = decision.entry;
+  await mutatePendingDones((list) => {
+    const stored = list.find((e) => e.itemId === kept.itemId);
+    // Keep a newer token a later tap may have stored meanwhile.
+    return upsertPendingDone(removePendingDone(list, kept.itemId), {
+      ...kept,
+      token: stored?.token ?? kept.token,
+    });
+  });
+  if (decision.action === "notify_keep") await presentReminderDoneFallbackNow(entry.itemId);
+}
+
+async function runPendingDone(entry: PendingDone, start: () => Promise<AttemptResult>): Promise<AttemptResult> {
+  inFlight.add(entry.itemId);
+  try {
+    const result = await start();
+    await settlePendingDone(entry, result).catch(() => undefined);
+    return result;
+  } finally {
+    inFlight.delete(entry.itemId);
+  }
+}
+
+let flushing: Promise<void> | null = null;
+
+/**
+ * Retry every stored «בוצע» the server has not confirmed yet. Runs on app start,
+ * when the app comes back, and on every background wake (widget push, reminder).
+ */
+export function flushPendingReminderDones(): Promise<void> {
+  if (Platform.OS === "web") return Promise.resolve();
+  if (!flushing) {
+    flushing = (async () => {
+      let list: PendingDone[];
+      try {
+        list = await pendingSerial(loadPendingDones);
+      } catch {
+        return;
+      }
+      for (const entry of list) {
+        if (inFlight.has(entry.itemId)) continue;
+        logDone(entry.itemId, `retry_${entry.attempts + 1}`);
+        await runPendingDone(entry, () => attemptPendingDone(entry, pendingDoneDeps(entry.itemId))).catch(
+          () => undefined,
+        );
+      }
+    })().finally(() => {
+      flushing = null;
+    });
+  }
+  return flushing;
 }
 
 /**
@@ -253,29 +329,37 @@ export async function handleReminderActionResponse(
       () => undefined,
     );
   if (action === "done") {
-    // 1) the signed request leaves first, 2) the reminder disappears at once,
-    // 3) we wait for the answer. The background process may be frozen right
-    // after the write; feedback must not wait for the answer (6 Dec).
-    const { outcome, via } = await reminderDoneTap({
-      start: () =>
-        completeReminderDone({
-          token: reminderDoneTokenFromContent(response.notification?.request?.content),
-          fast: (token) => completeViaSignedToken(itemId, token),
-          // Session path (old pushes, or the signed call was not confirmed): keep the #260 safety net.
-          beforeSession: () => scheduleReminderDoneFallback(itemId),
-          session: () => completeViaSession(itemId),
-          onFastError: (error) =>
-            console.warn(
-              "[reminder-action] signed done failed:",
-              error instanceof Error ? error.message : "unknown",
-            ),
-        }),
-      dismiss: dismissReminder,
-    });
-    if (outcome === "failed" || outcome === "timeout") handled.delete(key);
-    // Signed success: nothing was scheduled, nothing to cancel.
-    if (via === "signed") return true;
-    await finishReminderDoneWrite(itemId, outcome).catch(() => undefined);
+    const now = Date.now();
+    const seen = recentDone.get(itemId);
+    if (inFlight.has(itemId) || (seen !== undefined && now - seen < RECENT_DONE_WINDOW_MS)) {
+      await dismissReminder();
+      return true;
+    }
+    recentDone.set(itemId, now);
+    const entry: PendingDone = {
+      itemId,
+      token: reminderDoneTokenFromContent(response.notification?.request?.content),
+      tappedAt: now,
+      attempts: 0,
+    };
+    // 1) the request leaves first, 2) the tap is saved, 3) the reminder disappears,
+    // 4) we wait. If Android freezes us here, the saved entry is retried on the next
+    // wake; a lost answer can never produce a failure notice.
+    const result = await runPendingDone(entry, () =>
+      reminderDoneTap({
+        start: () => {
+          const attempt = attemptPendingDone(entry, pendingDoneDeps(itemId));
+          logDone(itemId, entry.token ? "tap_signed" : "tap_no_token");
+          const saved = mutatePendingDones((list) => upsertPendingDone(list, entry)).catch(() => undefined);
+          return Promise.all([attempt, saved]).then(([value]) => value);
+        },
+        dismiss: dismissReminder,
+      }),
+    ).catch((): AttemptResult => "unknown");
+    if (result !== "confirmed") {
+      handled.delete(key);
+      recentDone.delete(itemId);
+    }
     return true;
   }
   // Snooze buttons open the app; dismiss right away so the tap feels done.
@@ -344,6 +428,7 @@ if (Platform.OS !== "web" && !TaskManager.isTaskDefined(REMINDER_ACTION_TASK)) {
         } catch {
           // Best-effort: the widget keeps its last snapshot.
         }
+        await flushPendingReminderDones().catch(() => undefined);
         return;
       }
       try {
@@ -354,6 +439,7 @@ if (Platform.OS !== "web" && !TaskManager.isTaskDefined(REMINDER_ACTION_TASK)) {
           error instanceof Error ? error.message : "unknown",
         );
       }
+      await flushPendingReminderDones().catch(() => undefined);
     },
   );
 }
