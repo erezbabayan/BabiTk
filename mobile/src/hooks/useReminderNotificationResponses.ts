@@ -1,14 +1,19 @@
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
 
-import { handleReminderActionResponse } from "../lib/reminder-notification-handler";
+import {
+  flushPendingReminderDones,
+  handleReminderActionResponse,
+} from "../lib/reminder-notification-handler";
 import { parseReminderAction, reminderItemIdFromContent } from "../lib/reminder-notification-actions";
 
 /**
  * Reminder notification taps while the app runs, plus the cold-start tap.
  * Buttons are applied in place; a body tap calls onOpenItem(itemId) so the
  * board can open that item (warm start via the listener, cold start via the
- * last stored response).
+ * last stored response). Also retries any «בוצע» the server has not confirmed
+ * yet (app start and every return to the foreground).
  */
 export function useReminderNotificationResponses(
   enabled: boolean,
@@ -47,9 +52,14 @@ export function useReminderNotificationResponses(
       .then(handle)
       .catch(() => undefined);
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    void flushPendingReminderDones().catch(() => undefined);
+    const appStateSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void flushPendingReminderDones().catch(() => undefined);
+    });
     return () => {
       cancelled = true;
       sub.remove();
+      appStateSub.remove();
     };
   }, [enabled]);
 }
