@@ -48,7 +48,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
       const timezone = sanitizeParseTimezone(body.data.timezone);
       const locale = sanitizeParseLocale(body.data.locale);
       const result = await parseInputWithAI({
-        ...body.data,
+        text: body.data.text,
         timezone,
         locale,
         allowedTags,
