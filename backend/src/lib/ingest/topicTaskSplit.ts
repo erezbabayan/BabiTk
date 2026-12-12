@@ -31,8 +31,7 @@ const TOPIC_LEAD =
 const LIST_INTRO =
   /^(?:צריך(?:\s+לעשות)?|יש\s+(?:לעשות|לבצע)|לעשות|משימות(?:\s+לעשות)?|תזכורות)\s*[:\-]?\s*/iu;
 
-const HEBREW_LETTER_ITEM =
-  /^\s*([א-ת])\s*[\.\)\-:]\s*(.+)$/u;
+const HEBREW_LETTER_ITEM = /^\s*[א-ת]\s*[\.\)\-:][\s\S]/u;
 
 const INFINITIVE_LEAD = /^(?:ו?גם\s+)?(?:ל|לה)[\u0590-\u05FF'-]{2,}/u;
 
@@ -101,7 +100,7 @@ function inferSharedTags(
 
 function splitByLetterMarkers(body: string): string[] | null {
   const starts: { index: number; letter: string }[] = [];
-  const re = /(?:^|[,;\s]+)([א-ת])\s*[\.\)\-:]\s+/gu;
+  const re = /(?:^|[,;\s])([א-ת])\s*[\.\)\-:]\s+/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(body)) !== null) {
     const letterIndex = m.index + m[0].indexOf(m[1]!);
@@ -130,8 +129,13 @@ function splitBareLetters(body: string): string[] | null {
 
 function splitInfinitiveList(body: string): string[] | null {
   const parts = body
-    .split(/\s*,\s*|\s+וגם\s+|\s+ואז\s+|\s*;\s+/u)
-    .map((part) => cleanAction(part))
+    // Single whitespace chars around separators: cleanAction() trims the rest.
+    .split(/,\s*|\sוגם\s+|\sואז\s+|;\s+/u)
+    // Whitespace before a separator belongs to the separator (as before), so drop it
+    // from every part except the last one.
+    .map((part, index, all) =>
+      cleanAction(index < all.length - 1 ? part.trimEnd() : part),
+    )
     .filter((part) => part.length >= 2);
 
   if (parts.length < 2) return null;
@@ -152,7 +156,7 @@ function splitInfinitiveList(body: string): string[] | null {
 
 function splitNumberedList(body: string): string[] | null {
   const starts: number[] = [];
-  const re = /(?:^|[,;\s]+)(\d+)\s*[\.\)\-:]\s+/gu;
+  const re = /(?:^|[,;\s])(\d+)\s*[\.\)\-:]\s+/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(body)) !== null) {
     starts.push(m.index + m[0].search(/\d/));

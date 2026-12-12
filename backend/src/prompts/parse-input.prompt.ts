@@ -1,3 +1,5 @@
+import { sanitizePromptValue } from "../utils/prompt-safety.js";
+
 export function buildParseInputSystemPrompt(params: {
   timezone: string;
   locale: string;
@@ -9,7 +11,10 @@ export function buildParseInputSystemPrompt(params: {
     params.allowedTags && params.allowedTags.length > 0
       ? `## תגיות (חובה)
 בחר 1–3 תגיות **רק** מהרשימה הבאה — אסור להמציא תגיות חדשות:
-${params.allowedTags.map((tag) => `- ${tag}`).join("\n")}
+${params.allowedTags
+  .map((tag) => sanitizePromptValue(tag))
+  .filter(Boolean)
+  .map((tag) => `- ${tag}`).join("\n")}
 
 התאם כל פריט לתגיות המתאימות ביותר לפי תוכנו.
 אם שם התג מופיע בטקסט — הוסף את התג, **אלא אם** זו מילה דו-משמעית.

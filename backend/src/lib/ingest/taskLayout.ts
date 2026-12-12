@@ -201,13 +201,15 @@ function extractCuedPlaceList(text: string): string[] {
   );
   if (!match?.[1]) return [];
   let blob = match[1].trim();
-  blob = blob.split(/(?:,?\s+)(?:צריך\s+)?(?:ל|לה)[\u0590-\u05FF]{2,}/u)[0] ?? blob;
+  // Single \s (not \s+) keeps matching linear; tokens are trimmed in splitPlaceList.
+  blob = blob.split(/,?\s(?:צריך\s+)?(?:ל|לה)[\u0590-\u05FF]{2,}/u)[0] ?? blob;
   return splitPlaceList(blob);
 }
 
 function splitPlaceList(raw: string): string[] {
   return raw
-    .split(/\s*,\s*|\s+וגם\s+|\s+ו/u)
+    // Whitespace around separators is trimmed by cleanPlaceToken.
+    .split(/,\s*|\sוגם\s+|\sו/u)
     .map(cleanPlaceToken)
     .filter(Boolean);
 }

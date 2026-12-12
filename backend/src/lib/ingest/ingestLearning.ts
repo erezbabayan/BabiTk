@@ -3,6 +3,8 @@
  * Pure helpers — DB I/O lives in ingestLessons.ts.
  */
 
+import { sanitizeQuotedPromptValue } from "../../utils/prompt-safety.js";
+
 export type IngestLessonKind =
   | "tag_remap"
   | "topic_tag"
@@ -164,18 +166,22 @@ export function buildLearnedPreferencesPrompt(lessons: IngestLesson[]): string {
   if (top.length === 0) return "";
 
   const lines = top.map((lesson) => {
+    // User-derived text: keep each value a short, single-line, quote-free string.
+    const cue = sanitizeQuotedPromptValue(lesson.cueText);
+    const from = lesson.fromValue ? sanitizeQuotedPromptValue(lesson.fromValue) : "";
+    const to = sanitizeQuotedPromptValue(lesson.toValue);
     if (lesson.kind === "tag_remap") {
-      return `- כשמופיע משהו כמו "${lesson.cueText}"${
-        lesson.fromValue ? ` (לא "${lesson.fromValue}")` : ""
-      } → תג "${lesson.toValue}"`;
+      return `- כשמופיע משהו כמו "${cue}"${
+        from ? ` (לא "${from}")` : ""
+      } → תג "${to}"`;
     }
     if (lesson.kind === "topic_tag") {
-      return `- כשמופיע "${lesson.cueText}" → תעדיף תג "${lesson.toValue}"`;
+      return `- כשמופיע "${cue}" → תעדיף תג "${to}"`;
     }
     if (lesson.kind === "prefer_split") {
-      return `- כשמופיע "${lesson.cueText}" → פצל למספר משימות נפרדות`;
+      return `- כשמופיע "${cue}" → פצל למספר משימות נפרדות`;
     }
-    return `- כשמופיע "${lesson.cueText}" → שמור כמשימה אחת`;
+    return `- כשמופיע "${cue}" → שמור כמשימה אחת`;
   });
 
   return `## העדפות שנלמדו מתיקוני המשתמש (חובה לכבד)

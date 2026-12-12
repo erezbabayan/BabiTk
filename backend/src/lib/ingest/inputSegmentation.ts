@@ -60,10 +60,18 @@ function splitCommaInChunk(text: string): string[] {
   return parts.length > 0 ? parts : [text.trim()];
 }
 
+/** Linear-time equivalent of text.replace(/[.!?…]+$/u, "") (avoids polynomial ReDoS). */
+function stripTrailingSentencePunctuation(text: string): string {
+  let end = text.length;
+  while (end > 0 && ".!?…".includes(text.charAt(end - 1))) end--;
+  return text.slice(0, end);
+}
+
 /** Voice / free-form: "לקנות חלב וגם לשלוח מייל וגם להתקשר" */
 function splitConjunctionBoundaries(text: string): string[] {
   const segments = text
-    .split(/\s+(?:וגם|ואז|ו(?=תזכיר|גם\s))\s+/iu)
+    // Single leading \s (not \s+): keeps matching linear; segments are trimmed below.
+    .split(/\s(?:וגם|ואז|ו(?=תזכיר|גם\s))\s+/iu)
     .map((segment) => segment.trim())
     .filter((segment) => segment.length >= 2);
   return segments.length > 0 ? segments : [text.trim()];
@@ -73,7 +81,7 @@ function splitConjunctionBoundaries(text: string): string[] {
 function splitSentenceBoundaries(text: string): string[] {
   const rough = text
     .split(/(?<=[.!?…])\s+/u)
-    .map((part) => part.replace(/[.!?…]+$/u, "").trim())
+    .map((part) => stripTrailingSentencePunctuation(part).trim())
     .filter((part) => part.length >= 2);
 
   if (rough.length < 2) return [text.trim()];
@@ -99,7 +107,8 @@ export function splitInputSegments(
   }
 
   const hardParts = normalized
-    .split(/\n\s*\n+|\s*;\s*/u)
+    // ";" alone: surrounding whitespace is removed by the trim() below.
+    .split(/\n\s*\n+|;\s*/u)
     .map((part) => part.trim())
     .filter((part) => part.length >= 2);
 

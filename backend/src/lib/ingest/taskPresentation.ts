@@ -46,8 +46,19 @@ const COMPANION_KEEP_VERB =
 const MONTH_CONTEXT =
   /\s+ב(?:חודש\s+)?(?:ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)/giu;
 
-const PLANNING_TAIL =
-  /\s*,?\s*צריך\s+ל[\u0590-\u05FF'"-]+.*$/iu;
+// "..., צריך לקדם את זה" → drop the planning tail. Marker only; the preceding
+// whitespace/comma is trimmed manually (see stripPlanningTail) to stay linear-time.
+const PLANNING_TAIL_MARKER = /צריך\s+ל[\u0590-\u05FF'"-]+/u;
+
+function stripPlanningTail(clause: string): string {
+  const match = PLANNING_TAIL_MARKER.exec(clause);
+  if (!match) return clause;
+  let end = match.index;
+  while (end > 0 && /\s/u.test(clause.charAt(end - 1))) end--;
+  if (end > 0 && clause.charAt(end - 1) === ",") end--;
+  while (end > 0 && /\s/u.test(clause.charAt(end - 1))) end--;
+  return clause.slice(0, end);
+}
 
 function cleanFiller(text: string): string {
   let out = text.replace(/\s+/g, " ").trim();
@@ -108,7 +119,7 @@ function stripVerbCompanion(clause: string): string {
 export function prepareTopicSource(narrative: string): string {
   let clause = cleanFiller(narrative);
   clause = firstClause(clause);
-  clause = clause.replace(PLANNING_TAIL, "").trim();
+  clause = stripPlanningTail(clause).trim();
   clause = stripTemporalPhrases(clause);
   clause = clause.replace(MONTH_CONTEXT, "").trim();
   clause = clause.replace(WITH_PERSON, "").trim();
