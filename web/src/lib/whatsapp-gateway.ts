@@ -16,7 +16,8 @@ export type GreenConnectAction =
   | "sendWelcome"
   | "ensureInstance"
   | "listGroups"
-  | "catchupInbox";
+  | "catchupInbox"
+  | "reboot";
 
 export interface GreenConnectStatus {
   configured: boolean;
@@ -34,6 +35,9 @@ export interface GreenConnectStatus {
   linkedPhone?: string | null;
   welcomeSent?: boolean;
   canAutoProvision?: boolean;
+  stateLabel?: string;
+  needsRestart?: boolean;
+  qrType?: string | null;
 }
 
 function newWebhookToken(): string {
@@ -154,7 +158,7 @@ export async function clearWhatsAppGateway(): Promise<void> {
 
 export async function invokeGreenConnect(
   action: GreenConnectAction,
-  extra?: { phone?: string },
+  extra?: { phone?: string; includeQr?: boolean; mode?: "qr" | "phone" },
 ): Promise<GreenConnectStatus> {
   const supabase = requireSupabase();
   const accessToken = await currentAccessToken();
@@ -163,7 +167,12 @@ export async function invokeGreenConnect(
   }
   const { data, error } = await supabase.functions.invoke("whatsapp-green-connect", {
     headers: { Authorization: `Bearer ${accessToken}` },
-    body: { action, phone: extra?.phone },
+    body: {
+      action,
+      ...(extra?.phone ? { phone: extra.phone } : {}),
+      ...(typeof extra?.includeQr === "boolean" ? { includeQr: extra.includeQr } : {}),
+      ...(extra?.mode ? { mode: extra.mode } : {}),
+    },
   });
   if (error) {
     let detail = error.message || "קריאת סטטוס GREEN-API נכשלה";

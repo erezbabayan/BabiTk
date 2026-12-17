@@ -12,14 +12,14 @@ import {
 import { interceptRecordedWhatsAppTranscript } from "../_shared/whatsapp-system-question-reply.ts";
 import { needsVoiceTranscription } from "../_shared/voice-text.ts";
 import { decodeAudioBase64, audioFileName } from "../_shared/hebrew-voice-asr.ts";
+import { phoneFromWid, WHATSAPP_WELCOME_MESSAGE } from "../_shared/green-api-auth.ts";
 import {
-  parseAuthorizationCodeResponse,
-  phoneDigitsForGreenApi,
-  phoneFromWid,
-  WHATSAPP_PAIRING_HINT,
-  WHATSAPP_SCAN_HINT,
-  WHATSAPP_WELCOME_MESSAGE,
-} from "../_shared/green-api-auth.ts";
+  pairAndPollPhone,
+  probeGreenInstance,
+  resolveConnectHint,
+  restartGreenInstance,
+  type GreenConnectProbe,
+} from "../_shared/green-api-connect-mode.ts";
 import { isSystemWhatsAppReply } from "../_shared/green-api.ts";
 import { catchUpCaptureVoice } from "../_shared/whatsapp-history-catchup.ts";
 import { fetchGreenApiGroups } from "../_shared/green-api-chats.ts";
@@ -256,6 +256,9 @@ interface ConnectStatus {
   linkedPhone: string | null;
   welcomeSent: boolean;
   canAutoProvision: boolean;
+  stateLabel: string;
+  needsRestart: boolean;
+  qrType: string | null;
 }
 
 function emptyStatus(partial: Partial<ConnectStatus> = {}): ConnectStatus {
@@ -276,6 +279,9 @@ function emptyStatus(partial: Partial<ConnectStatus> = {}): ConnectStatus {
     linkedPhone: null,
     welcomeSent: false,
     canAutoProvision: canAutoProvision(),
+    stateLabel: "אין חיבור",
+    needsRestart: false,
+    qrType: null,
     ...partial,
   };
 }
@@ -372,28 +378,28 @@ async function readConnectStatus(
   extras: {
     pairingCode?: string | null;
     pairingPhone?: string | null;
+    pairingFailureHint?: string | null;
     sendWelcome?: boolean;
+    includeQr?: boolean;
+    mode?: string | null;
+    action?: string;
+    probe?: GreenConnectProbe;
   } = {},
 ): Promise<ConnectStatus> {
   const qrPageUrl = `https://qr.green-api.com/waInstance${gateway.instance_id}/${gateway.api_token}`;
-  const stateRes = await fetch(
-    greenUrl(gateway.api_url, gateway.instance_id, "getStateInstance", gateway.api_token),
-  );
-  const stateJson = (await readJson(stateRes)) as { stateInstance?: string };
-  const stateInstance =
-    typeof stateJson.stateInstance === "string" ? stateJson.stateInstance : null;
-  const authorized = stateInstance === "authorized";
-
-  let qrBase64: string | null = null;
-  if (!authorized) {
-    const qrRes = await fetch(
-      greenUrl(gateway.api_url, gateway.instance_id, "qr", gateway.api_token),
-    );
-    const qrJson = (await readJson(qrRes)) as { type?: string; message?: string };
-    if (qrJson.type === "qrCode" && typeof qrJson.message === "string") {
-      qrBase64 = qrJson.message;
-    }
-  }
+  const probe =
+    extras.probe ??
+    (await probeGreenInstance({
+      apiUrl: gateway.api_url,
+      instanceId: gateway.instance_id,
+      apiToken: gateway.api_token,
+      action: extras.action ?? "status",
+      includeQr: extras.includeQr,
+      mode: extras.mode,
+    }));
+  const stateInstance = probe.stateInstance;
+  const authorized = probe.authorized;
+  const qrBase64 = probe.qrBase64;
 
   let instanceWid = gateway.instance_wid;
   if (authorized) {
@@ -439,19 +445,23 @@ async function readConnectStatus(
     instanceId: gateway.instance_id,
     webhookUrl,
     webhookConfigured,
-    hint: authorized
-      ? welcomeSent
-        ? "הוואטסאפ מחובר. נשלחה הודעת אישור לוואטסאפ."
-        : "הוואטסאפ מחובר. שלחו הודעה לקבוצת הקליטה או «הודעה לעצמי»."
-      : extras.pairingCode
-        ? WHATSAPP_PAIRING_HINT
-        : WHATSAPP_SCAN_HINT,
+    hint: resolveConnectHint({
+      probeHint: probe.hint,
+      authorized,
+      welcomeSent,
+      needsRestart: probe.needsRestart,
+      pairingCode: extras.pairingCode ?? null,
+      pairingFailureHint: extras.pairingFailureHint ?? null,
+    }),
     ok: true,
     pairingCode: extras.pairingCode ?? null,
     pairingPhone: extras.pairingPhone ?? null,
     linkedPhone,
     welcomeSent,
     canAutoProvision: canAutoProvision(),
+    stateLabel: probe.stateLabel,
+    needsRestart: probe.needsRestart,
+    qrType: probe.qrType,
   };
 }
 
@@ -551,31 +561,6 @@ async function ensureGateway(
   return await createPartnerInstance(supabase, userId);
 }
 
-async function requestPairingCode(
-  gateway: GatewayRow,
-  phone: string,
-): Promise<{ code: string | null; pairingPhone: string; hint: string }> {
-  const digits = phoneDigitsForGreenApi(phone);
-  const pairingPhone = `+${digits}`;
-  const response = await fetch(
-    greenUrl(gateway.api_url, gateway.instance_id, "getAuthorizationCode", gateway.api_token),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phoneNumber: digits }),
-    },
-  );
-  const raw = await readJson(response);
-  const parsed = parseAuthorizationCodeResponse(raw);
-  if (!parsed.ok) {
-    const reason =
-      raw && typeof raw === "object" && "error" in raw && typeof (raw as { error?: unknown }).error === "string"
-        ? (raw as { error: string }).error
-        : "לא הצלחנו להפיק קוד חיבור. נסו סריקת QR במחשב.";
-    return { code: null, pairingPhone, hint: reason };
-  }
-  return { code: parsed.code, pairingPhone, hint: WHATSAPP_PAIRING_HINT };
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -613,6 +598,8 @@ Deno.serve(async (req) => {
   let phone = "";
   let transcript = "";
   let promptHint = "";
+  let includeQr: boolean | undefined;
+  let mode: string | null = null;
   try {
     const body = (await req.json()) as {
       action?: string;
@@ -625,6 +612,8 @@ Deno.serve(async (req) => {
       transcript?: string;
       text?: string;
       promptHint?: string;
+      includeQr?: boolean;
+      mode?: string;
     };
     if (typeof body.action === "string" && body.action.trim()) {
       action = body.action.trim();
@@ -654,6 +643,12 @@ Deno.serve(async (req) => {
     }
     if (typeof body.promptHint === "string") {
       promptHint = body.promptHint.trim();
+    }
+    if (typeof body.includeQr === "boolean") {
+      includeQr = body.includeQr;
+    }
+    if (typeof body.mode === "string" && body.mode.trim()) {
+      mode = body.mode.trim();
     }
   } catch {
     action = "status";
@@ -920,13 +915,36 @@ Deno.serve(async (req) => {
     webhookConfigured = result.ok;
   }
 
+  if (action === "reboot") {
+    const restart = await restartGreenInstance({
+      apiUrl: gateway.api_url,
+      instanceId: gateway.instance_id,
+      apiToken: gateway.api_token,
+    });
+    const status = await readConnectStatus(supabase, userId, gateway, webhookUrl, webhookConfigured, {
+      action: "reboot",
+      includeQr: false,
+      mode: "phone",
+    });
+    return json({
+      ...status,
+      hint: restart.hint,
+      needsRestart: restart.authorized ? false : status.needsRestart,
+    });
+  }
+
   if (action === "pairingCode") {
     if (!phone) {
       return json({ error: "הזינו מספר וואטסאפ", hint: "הזינו מספר וואטסאפ" }, 400);
     }
     let pairing;
     try {
-      pairing = await requestPairingCode(gateway, phone);
+      pairing = await pairAndPollPhone({
+        apiUrl: gateway.api_url,
+        instanceId: gateway.instance_id,
+        apiToken: gateway.api_token,
+        phone,
+      });
     } catch (error) {
       return json(
         {
@@ -939,19 +957,33 @@ Deno.serve(async (req) => {
     const status = await readConnectStatus(supabase, userId, gateway, webhookUrl, webhookConfigured, {
       pairingCode: pairing.code,
       pairingPhone: pairing.pairingPhone,
+      pairingFailureHint: pairing.code ? null : pairing.hint,
+      includeQr: false,
+      mode: "phone",
+      action: "pairingCode",
+      probe: pairing.probe,
     });
     return json({
       ...status,
-      hint: pairing.code ? pairing.hint : pairing.hint,
       pairingCode: pairing.code,
       pairingPhone: pairing.pairingPhone,
     });
   }
 
+  const wasConnected = Boolean(gateway.connected_at);
   const status = await readConnectStatus(supabase, userId, gateway, webhookUrl, webhookConfigured, {
     sendWelcome: action === "sendWelcome",
+    includeQr: action === "sendWelcome" ? false : includeQr,
+    mode: action === "sendWelcome" ? "phone" : mode,
+    action,
   });
-  if (status.authorized) {
+  const shouldBackfill =
+    status.authorized &&
+    (action === "configureWebhook" ||
+      action === "ensureInstance" ||
+      action === "sendWelcome" ||
+      !wasConnected);
+  if (shouldBackfill) {
     try {
       await configureWebhook(gateway, webhookUrl);
       const latest = (await loadGateway(supabase, userId)) ?? gateway;
