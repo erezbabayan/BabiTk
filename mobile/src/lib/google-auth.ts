@@ -1,13 +1,41 @@
 import * as Linking from "expo-linking";
 import * as QueryParams from "expo-auth-session/build/QueryParams";
+import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
-import { AppState, Platform, type AppStateStatus } from "react-native";
+import { AppState, Platform } from "react-native";
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  ANDROID_BROWSER_RETURN_GRACE_MS,
+  classifyNativeGoogleFailure,
+  initialAndroidBrowserPhase,
+  preferredAndroidBrowserPackage,
+  reduceAndroidBrowser,
+  shouldUseNativeGoogleSignIn,
+  type AndroidBrowserEffect,
+  type AndroidBrowserEvent,
+  type AndroidBrowserPhase,
+} from "./google-auth-flow";
 
 WebBrowser.maybeCompleteAuthSession();
 
 /** Exact redirect. A bare `mindtasker:///` loses the auth code on Android. */
 export const GOOGLE_REDIRECT_URL = "mindtasker://auth-callback";
+
+const GOOGLE_CANCELLED_MESSAGE = "ההתחברות עם Google בוטלה.";
+const GOOGLE_FAILED_MESSAGE = "התחברות Google נכשלה. נסו שוב.";
+const GOOGLE_BUSY_MESSAGE = "התחברות Google כבר מתבצעת. נסו שוב.";
+
+class GoogleSignInError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GoogleSignInError";
+  }
+}
+
+function googleError(error: unknown): GoogleSignInError {
+  return new GoogleSignInError(formatGoogleError(error));
+}
 
 function formatGoogleError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error ?? "");
@@ -18,13 +46,19 @@ function formatGoogleError(error: unknown): string {
   if (lower.includes("already registered") || lower.includes("already been registered") || lower.includes("email already")) {
     return "כבר יש חשבון עם האימייל הזה. היכנסו עם סיסמה, ואז אפשר לקשר Google.";
   }
+  if (lower.includes("nonce")) {
+    return "התחברות Google נכשלה. ב-Supabase צריך לסמן Skip nonce check אצל ספק Google.";
+  }
+  if (lower.includes("audience") || lower.includes("unacceptable")) {
+    return "התחברות Google נכשלה. מזהה הלקוח של Google לא תואם להגדרה ב-Supabase.";
+  }
   if (lower.includes("code verifier") || lower.includes("pkce") || lower.includes("bad_oauth_state")) {
     return "פג תוקף החיבור ל-Google. נסו שוב מאותו אפליקציה.";
   }
   if (raw && raw.length < 180 && !raw.includes("{")) {
     return `התחברות Google נכשלה: ${raw}`;
   }
-  return "התחברות Google נכשלה. נסו שוב.";
+  return GOOGLE_FAILED_MESSAGE;
 }
 
 type BrowserResult =
@@ -32,10 +66,89 @@ type BrowserResult =
   | { type: "cancel" }
   | { type: "dismiss" };
 
+type GoogleSignInModule = typeof import("@react-native-google-signin/google-signin");
+
+function googleWebClientId(): string {
+  return process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? "";
+}
+
+function nativeGoogleReady(): boolean {
+  return shouldUseNativeGoogleSignIn({
+    platform: Platform.OS,
+    webClientId: googleWebClientId(),
+    executionEnvironment: Constants.executionEnvironment,
+  });
+}
+
 /**
- * Android's expo-web-browser polyfill resolves `{ type: "dismiss" }` as soon as
- * the activity is active again, and that result beats the deep link. Listen for
- * the redirect ourselves, and ignore a brief background flicker when the tab opens.
+ * Play Services account chooser. The package autolinks in the Android release
+ * build; its Expo plugin is not used because that plugin either requires
+ * google-services.json or an iOS URL scheme this app does not have.
+ * Import is deferred so Expo Go and a missing native module fall back to the browser.
+ */
+async function signInWithNativeGoogle(supabase: SupabaseClient): Promise<"ok" | "cancel" | "fallback"> {
+  let googleSignIn: GoogleSignInModule;
+  try {
+    googleSignIn = await import("@react-native-google-signin/google-signin");
+  } catch {
+    return "fallback";
+  }
+
+  const webClientId = googleWebClientId();
+  try {
+    googleSignIn.GoogleSignin.configure({
+      webClientId,
+      scopes: ["email", "profile"],
+      offlineAccess: false,
+    });
+    await googleSignIn.GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: false });
+    const response = await googleSignIn.GoogleSignin.signIn();
+    if (response.type !== "success") return "cancel";
+    const idToken = response.data.idToken;
+    if (!idToken) return "fallback";
+
+    const { error } = await supabase.auth.signInWithIdToken({
+      provider: "google",
+      token: idToken,
+    });
+    if (error) throw googleError(error);
+    return "ok";
+  } catch (error) {
+    if (error instanceof GoogleSignInError) throw error;
+    const outcome = classifyNativeGoogleFailure(error);
+    if (outcome === "cancel") return "cancel";
+    if (outcome === "busy") throw new Error(GOOGLE_BUSY_MESSAGE);
+    if (outcome === "fallback") return "fallback";
+    throw googleError(error);
+  }
+}
+
+async function openAndroidBrowser(startUrl: string): Promise<void> {
+  let browserPackage: string | undefined;
+  try {
+    const browsers = await WebBrowser.getCustomTabsSupportingBrowsersAsync();
+    browserPackage = preferredAndroidBrowserPackage(browsers);
+  } catch {
+    browserPackage = undefined;
+  }
+
+  if (!browserPackage) {
+    await WebBrowser.openBrowserAsync(startUrl);
+    return;
+  }
+
+  try {
+    await WebBrowser.openBrowserAsync(startUrl, { browserPackage });
+  } catch {
+    await WebBrowser.openBrowserAsync(startUrl);
+  }
+}
+
+/**
+ * Android's expo-web-browser polyfill resolves as soon as the activity is
+ * active again, and that result beats the deep link. Listen for the redirect
+ * ourselves. A brief background flicker while the tab opens is ignored, and
+ * going back to the browser cancels the "user dismissed" timer.
  */
 async function openGoogleBrowser(startUrl: string, redirectTo: string): Promise<BrowserResult> {
   if (Platform.OS !== "android") {
@@ -46,44 +159,66 @@ async function openGoogleBrowser(startUrl: string, redirectTo: string): Promise<
   }
 
   return await new Promise<BrowserResult>((resolve) => {
-    let done = false;
-    let backgroundSince = 0;
+    let phase: AndroidBrowserPhase = initialAndroidBrowserPhase();
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    let settled = false;
     let urlSub: { remove: () => void } | null = null;
     let appSub: { remove: () => void } | null = null;
 
-    const finish = (value: BrowserResult) => {
-      if (done) return;
-      done = true;
+    const clearGrace = () => {
+      if (!graceTimer) return;
+      clearTimeout(graceTimer);
+      graceTimer = null;
+    };
+
+    const settle = (result: BrowserResult) => {
+      if (settled) return;
+      settled = true;
+      clearGrace();
       urlSub?.remove();
       appSub?.remove();
-      resolve(value);
+      resolve(result);
+    };
+
+    const applyEffect = (effect: AndroidBrowserEffect) => {
+      if (effect.type === "arm-grace") {
+        clearGrace();
+        graceTimer = setTimeout(() => {
+          dispatch({ type: "grace-elapsed" });
+        }, ANDROID_BROWSER_RETURN_GRACE_MS);
+        return;
+      }
+      if (effect.type === "clear-grace") {
+        clearGrace();
+        return;
+      }
+      if (effect.type === "success") {
+        settle({ type: "success", url: effect.url });
+        return;
+      }
+      if (effect.type === "cancel") {
+        settle({ type: "cancel" });
+        return;
+      }
+      settle({ type: "dismiss" });
+    };
+
+    const dispatch = (event: AndroidBrowserEvent) => {
+      if (settled) return;
+      const next = reduceAndroidBrowser(phase, event, redirectTo);
+      phase = next.phase;
+      for (const effect of next.effects) applyEffect(effect);
     };
 
     urlSub = Linking.addEventListener("url", (event) => {
-      if (event.url.startsWith(redirectTo)) {
-        finish({ type: "success", url: event.url });
-      }
+      dispatch({ type: "url", url: event.url });
+    });
+    appSub = AppState.addEventListener("change", (state) => {
+      dispatch({ type: "app-state", state, now: Date.now() });
     });
 
-    const onAppState = (state: AppStateStatus) => {
-      if (state === "background" || state === "inactive") {
-        if (!backgroundSince) backgroundSince = Date.now();
-        return;
-      }
-      if (state !== "active" || !backgroundSince) return;
-      const awayMs = Date.now() - backgroundSince;
-      if (awayMs < 500) {
-        backgroundSince = 0;
-        return;
-      }
-      setTimeout(() => {
-        if (!done) finish({ type: "cancel" });
-      }, 800);
-    };
-    appSub = AppState.addEventListener("change", onAppState);
-
-    void WebBrowser.openBrowserAsync(startUrl).catch(() => {
-      finish({ type: "dismiss" });
+    void openAndroidBrowser(startUrl).catch(() => {
+      dispatch({ type: "open-failed" });
     });
   }).finally(() => {
     try {
@@ -94,10 +229,8 @@ async function openGoogleBrowser(startUrl: string, redirectTo: string): Promise<
   });
 }
 
-/** Sign in with Google via Supabase OAuth (opens system browser). */
-export async function signInWithGoogle(supabase: SupabaseClient): Promise<void> {
+async function signInWithGoogleBrowser(supabase: SupabaseClient): Promise<void> {
   const redirectTo = GOOGLE_REDIRECT_URL;
-
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
@@ -108,27 +241,31 @@ export async function signInWithGoogle(supabase: SupabaseClient): Promise<void> 
     },
   });
 
-  if (error) throw new Error(formatGoogleError(error));
+  if (error) throw googleError(error);
   if (!data.url) throw new Error("לא התקבלה כתובת התחברות מ-Google");
 
   const result = await openGoogleBrowser(data.url, redirectTo);
-
-  if (result.type === "cancel") {
-    throw new Error("ההתחברות עם Google בוטלה.");
-  }
-
-  if (result.type !== "success") {
-    throw new Error("התחברות Google נכשלה. נסו שוב.");
-  }
+  if (result.type === "cancel") throw new Error(GOOGLE_CANCELLED_MESSAGE);
+  if (result.type !== "success") throw new Error(GOOGLE_FAILED_MESSAGE);
 
   const { params, errorCode } = QueryParams.getQueryParams(result.url);
-  if (errorCode) throw new Error(formatGoogleError(errorCode));
-
+  if (errorCode) throw googleError(errorCode);
   if (params.code) {
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
-    if (exchangeError) throw new Error(formatGoogleError(exchangeError));
+    if (exchangeError) throw googleError(exchangeError);
     return;
   }
 
   throw new Error("חסר קוד אימות מהתחברות Google");
+}
+
+/** Sign in with Google. Android prefers the Play Services account chooser. */
+export async function signInWithGoogle(supabase: SupabaseClient): Promise<void> {
+  if (nativeGoogleReady()) {
+    const native = await signInWithNativeGoogle(supabase);
+    if (native === "ok") return;
+    if (native === "cancel") throw new Error(GOOGLE_CANCELLED_MESSAGE);
+  }
+
+  await signInWithGoogleBrowser(supabase);
 }

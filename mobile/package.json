@@ -8,7 +8,7 @@
     "start:lan": "node ../scripts/start-expo-lan.mjs",
     "android": "expo start --android --clear",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit && node --experimental-strip-types --test src/lib/item-columns.test.ts src/lib/item-display.test.ts src/lib/secure-chunks.test.ts src/lib/notebook-reminder-prefs.test.ts src/lib/card-press.test.ts src/lib/optimistic-patch.test.ts src/lib/stable-props.test.ts src/widget/widget-model.test.ts src/lib/dropdown-position.test.ts src/lib/reminder-received-alert.test.ts src/lib/reminder-done-fallback.test.ts src/lib/reminder-done-server.test.ts src/lib/reminder-done-queue.test.ts src/lib/app-update.test.ts"
+    "test": "tsc --noEmit && node --experimental-strip-types --test src/lib/item-columns.test.ts src/lib/item-display.test.ts src/lib/secure-chunks.test.ts src/lib/notebook-reminder-prefs.test.ts src/lib/card-press.test.ts src/lib/optimistic-patch.test.ts src/lib/stable-props.test.ts src/widget/widget-model.test.ts src/lib/dropdown-position.test.ts src/lib/reminder-received-alert.test.ts src/lib/reminder-done-fallback.test.ts src/lib/reminder-done-server.test.ts src/lib/reminder-done-queue.test.ts src/lib/app-update.test.ts src/lib/google-auth-flow.test.ts"
   },
   "dependencies": {
     "@expo-google-fonts/heebo": "^0.4.2",
@@ -19,6 +19,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "8.4.4",
     "@react-native-community/netinfo": "11.4.1",
+    "@react-native-google-signin/google-signin": "17.0.0",
     "@supabase/supabase-js": "^2.49.8",
     "expo": "~54.0.35",
     "expo-asset": "~12.0.13",

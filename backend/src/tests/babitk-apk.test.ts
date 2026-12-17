@@ -96,6 +96,19 @@ describe("BabiTk Android release", () => {
     assert.match(workflow, /Require Supabase public env/);
     assert.match(workflow, /EXPO_PUBLIC_SUPABASE_URL/);
     assert.match(workflow, /mobile\/\.env/);
+    assert.match(workflow, /secrets\.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID/);
+    assert.match(workflow, /secrets\.GOOGLE_CLIENT_ID/);
+    assert.match(workflow, /secrets\.SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID/);
+    const explicitClient = workflow.indexOf("${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID_SECRET:-}");
+    const googleClient = workflow.indexOf("${GOOGLE_CLIENT_ID:-}");
+    const supabaseClient = workflow.indexOf("${SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID:-}");
+    assert.ok(
+      explicitClient > 0 && googleClient > explicitClient && supabaseClient > googleClient,
+      "Google web client id fallback order",
+    );
+    assert.doesNotMatch(workflow, /echo "\$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID/);
+    assert.doesNotMatch(workflow, /echo "\$GOOGLE_CLIENT_ID"/);
+    assert.doesNotMatch(workflow, /echo "\$google_web_client_id"/);
     assert.match(workflow, /^env:\n  ANDROID_ABIS: arm64-v8a$/m);
     assert.match(
       workflow,
@@ -135,6 +148,12 @@ describe("BabiTk Android release", () => {
     const mobileAuth = readFileSync(path.join(ROOT, "mobile/src/hooks/useAuth.ts"), "utf8");
     const appJson = readFileSync(path.join(ROOT, "mobile/app.json"), "utf8");
     assert.match(googleAuth, /mindtasker:\/\/auth-callback/);
+    assert.match(googleAuth, /signInWithIdToken/);
+    assert.match(googleAuth, /EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID/);
+    assert.match(googleAuth, /ההתחברות עם Google בוטלה/);
+    const googleFlow = readFileSync(path.join(ROOT, "mobile/src/lib/google-auth-flow.ts"), "utf8");
+    assert.match(googleFlow, /com\.android\.chrome/);
+    assert.match(googleFlow, /ANDROID_BROWSER_RETURN_GRACE_MS = 2500/);
     assert.match(authConfig, /mindtasker:\/\/auth-callback/);
     assert.match(mobileLogin, /autoCapitalize="none"/);
     assert.match(mobileLogin, /writingDirection: "ltr"/);
@@ -182,6 +201,7 @@ describe("BabiTk Android release", () => {
     assert.match(ci, /--platform android/);
     assert.match(ci, /--dev false/);
     const mobilePkg = readFileSync(path.join(ROOT, "mobile/package.json"), "utf8");
+    assert.match(mobilePkg, /@react-native-google-signin\/google-signin/);
     assert.doesNotMatch(mobilePkg, /"image-size"/);
     const mobileLock = JSON.parse(
       readFileSync(path.join(ROOT, "mobile/package-lock.json"), "utf8"),
