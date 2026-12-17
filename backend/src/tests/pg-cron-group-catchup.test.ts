@@ -177,6 +177,38 @@ describe("group catch-up: dedupe with the live webhook", () => {
   it("grace window keeps very recent messages for the webhook", () => {
     assert.ok(GROUP_CATCHUP_GRACE_SECONDS >= 120);
   });
+
+  it("skips bot reminders, notebook notices, and sendByApi messages", async () => {
+    const db = fakeDb(baseTables());
+    const rows = [
+      msg("rem", wmSec + 100, "⏰ תזכורת משימה מ-BabiTk\n\nלקנות חלב"),
+      msg("note", wmSec + 120, "📒 יש לך פריט אחד במחברת שמחכה לטיפול"),
+      { ...msg("api", wmSec + 140, "לקנות חלב"), sendByApi: true as const },
+      msg("user", wmSec + 160, "לקנות חלב מהמכולת"),
+    ];
+    const res = await runScheduledGroupCatchup(db, fetchers(rows), { nowMs: NOW });
+    assert.equal(res.inserted, 1);
+    const ids = db.tables.mindtasker_items!.map((row) => (row.metadata as Row).whatsapp_message_id);
+    assert.deepEqual(ids, ["user"]);
+    assert.deepEqual(
+      db.tables.whatsapp_inbound_seen!.map((row) => row.message_id),
+      ["user"],
+    );
+  });
+
+  it("raises a stale watermark to a newer connected_at and does not backfill", async () => {
+    const tables = baseTables();
+    tables.whatsapp_gateways![0]!.connected_at = new Date(NOW).toISOString();
+    const db = fakeDb(tables);
+    const res = await runScheduledGroupCatchup(
+      db,
+      fetchers([msg("stale", wmSec + 60), msg("recent", Math.floor(NOW / 1000) - 30)]),
+      { nowMs: NOW },
+    );
+    assert.equal(res.inserted, 0);
+    assert.equal(db.tables.mindtasker_items!.length, 0);
+    assert.equal(db.tables.users![0]!.whatsapp_group_catchup_since, new Date(NOW).toISOString());
+  });
 });
 
 describe("group catch-up: wiring", () => {
@@ -184,6 +216,7 @@ describe("group catch-up: wiring", () => {
   it("webhook records handled ids in the background (no added latency)", () => {
     const src = readFileSync(`${root}supabase/functions/whatsapp-green-webhook/index.ts`, "utf8");
     assert.equal((src.match(/scheduleBackgroundWork\(markWhatsAppInboundSeen/g) ?? []).length, 2);
+    assert.match(src, /whatsAppInboundAlreadySeen/);
   });
   it("migrations read the token from Vault and schedule every 10 minutes", () => {
     const cron = readFileSync(`${root}supabase/migrations/20261023151000_pg_cron_group_catchup.sql`, "utf8");

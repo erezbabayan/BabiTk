@@ -246,7 +246,7 @@ export function SupabasePhoneLinkSettings({ summary }: SupabasePhoneLinkSettings
           ? `נקלטו ${pulled.inserted} משימות מקבוצת הוואטסאפ למחברת.`
           : pulled.needsGroupPost
             ? SEND_GROUP_MESSAGE_HINT
-            : "לא מצאתי משימות חדשות מהקבוצה בשבוע האחרון.",
+            : "לא מצאתי משימות חדשות מהקבוצה.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "משיכת המשימות מהקבוצה נכשלה");

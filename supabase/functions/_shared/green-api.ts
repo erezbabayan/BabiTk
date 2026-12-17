@@ -1,5 +1,6 @@
 /** Green-API webhook parsing for Edge Functions. */
 import { timingSafeEqualString } from "./safe-compare.ts";
+import { isBotSentWhatsAppText } from "./whatsapp-bot-text.ts";
 
 export type GreenApiMessageType = "text" | "audio" | "image" | "unsupported";
 
@@ -124,38 +125,7 @@ export function isOwnerWhatsAppSender(senderPhoneOrId: string, instanceWid: stri
 
 /** Outbound system replies we must not re-ingest as new capture. */
 export function isSystemWhatsAppReply(text: string): boolean {
-  const t = text.trim();
-  return (
-    t.startsWith("BabiTk") ||
-    t.startsWith("מידע חדש נכנס למערכת") ||
-    t.includes("נכנסו למערכת BabaiTk") ||
-    t.startsWith("נקלט פריט") ||
-    t.startsWith("נקלטו ") ||
-    t.startsWith("נפתחו ") ||
-    t.startsWith("קלטתי") ||
-    t.startsWith("לא הצלחתי לזהות") ||
-    t.startsWith("לא הצלחתי לתמלל") ||
-    t.startsWith("חרגת ממכסת") ||
-    t.startsWith("הגעת למכסת") ||
-    t.startsWith("מספר הטלפון שלך לא מקושר") ||
-    t.startsWith("הודעה יומית") ||
-    t.startsWith("מספר שולח נוסף") ||
-    t.startsWith("✓ בדיקת") ||
-    t.startsWith("📋") ||
-    t.startsWith("⏰ תזכורת") ||
-    t.startsWith("🗓") ||
-    t.startsWith("בוקר טוב") ||
-    t.startsWith("אין משימות") ||
-    t.startsWith("סומן כבוצע") ||
-    t.startsWith("נדחה ל-") ||
-    t.startsWith("עודכן ל-") ||
-    t.startsWith("אפשר לשאול אותי") ||
-    t.startsWith("בקבוצה הזו אפשר") ||
-    t.startsWith("לא מצאתי פריט") ||
-    t.startsWith("הפריט כבר לא") ||
-    t.includes("השב:") ||
-    t.includes("לא נרשם פריט")
-  );
+  return isBotSentWhatsAppText(text);
 }
 
 function resolveIdentity(payload: GreenApiWebhookPayload): {

@@ -48,7 +48,7 @@ import {
   type VoiceItemRow,
 } from "../_shared/voice-ingest.ts";
 import { catchUpCaptureVoice } from "../_shared/whatsapp-history-catchup.ts";
-import { markWhatsAppInboundSeen } from "../_shared/whatsapp-group-catchup-cron.ts";
+import { markWhatsAppInboundSeen, whatsAppInboundAlreadySeen } from "../_shared/whatsapp-group-catchup-cron.ts";
 import { sendCaptureConfirmation, sendGreenApiText } from "../_shared/green-api-send.ts";
 import {
   addHoursIso,
@@ -668,7 +668,9 @@ async function alreadyIngested(
   }
   const existing = await findVoiceItemByWhatsAppMessage(supabase, userId, messageId);
   if (!existing) {
-    return await isWhatsAppMessageCaptured(supabase, userId, messageId);
+    if (await isWhatsAppMessageCaptured(supabase, userId, messageId)) return true;
+    // Item was deleted, but catch-up or an earlier webhook already handled this id.
+    return await whatsAppInboundAlreadySeen(supabase, userId, messageId);
   }
   if (isSoftDeletedVoiceItem(existing)) return true;
   if (needsVoiceTranscription(existing.title, existing.content)) {

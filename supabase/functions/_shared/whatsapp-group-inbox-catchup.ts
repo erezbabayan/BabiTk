@@ -1,9 +1,14 @@
 /**
  * Pull recent WhatsApp capture-group texts into מחברת (inbox).
- * Used by whatsapp-green-connect so the browser does not need Green-API CORS.
+ * Used by whatsapp-green-connect (`action: "catchupInbox"`).
+ *
+ * Only messages newer than the user's watermark are eligible. A missing
+ * watermark is set to now and this run imports nothing. A gateway that just
+ * authorized (connected_at newer than the watermark) raises the watermark to
+ * that moment so reconnect / the connect screen never backfills old history.
+ * Imported ids are claimed in whatsapp_inbound_seen before insert. Bot-sent
+ * and API messages are skipped.
  */
-
-import { createClient } from "npm:@supabase/supabase-js@2";
 
 import {
   fetchGreenApiChatHistoryTexts,
@@ -13,17 +18,33 @@ import {
   parseGroupChatId,
   pickMatchingGroup,
   preferredCaptureGroupFromItems,
-  selectCatchupMessages,
   type GreenApiCreds,
   type GreenApiJournalText,
 } from "./green-api-chats.ts";
+import {
+  advancedCatchupWatermarkIso,
+  catchupLookbackMinutes,
+  claimGroupMessage,
+  GROUP_CATCHUP_MAX_INSERTS,
+  isGroupMessageKnown,
+  resolveGroupCatchupWatermark,
+  selectNewGroupMessages,
+  type CatchupFetchers,
+} from "./whatsapp-group-catchup-cron.ts";
 
-type AdminClient = ReturnType<typeof createClient>;
+// deno-lint-ignore no-explicit-any
+type AdminClient = { from: (table: string) => any };
 
 export type CatchupGateway = {
   instance_id: string;
   api_token: string;
   api_url?: string | null;
+  connected_at?: string | null;
+};
+
+export type GroupInboxCatchupOptions = {
+  fetchers?: CatchupFetchers;
+  nowMs?: number;
 };
 
 export type GroupInboxCatchupResult = {
@@ -34,9 +55,9 @@ export type GroupInboxCatchupResult = {
   inserted: number;
 };
 
-const CATCHUP_MAX_INSERTS = 40;
 const HISTORY_COUNT = 80;
 const EXISTING_ID_LIMIT = 500;
+const UNBOUND_LOOKBACK_MINUTES = 15;
 
 function asCreds(gateway: CatchupGateway): GreenApiCreds {
   return {
@@ -155,88 +176,122 @@ async function bindCaptureGroup(
   return null;
 }
 
-async function existingWhatsAppMessageIds(
-  admin: AdminClient,
-  userId: string,
-): Promise<Set<string>> {
-  const { data } = await admin
-    .from("mindtasker_items")
-    .select("metadata")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(EXISTING_ID_LIMIT);
-  const ids = new Set<string>();
-  for (const row of data ?? []) {
-    const metadata =
-      row.metadata && typeof row.metadata === "object"
-        ? (row.metadata as Record<string, unknown>)
-        : null;
-    const id =
-      metadata && typeof metadata.whatsapp_message_id === "string"
-        ? metadata.whatsapp_message_id.trim()
-        : "";
-    if (id) ids.add(id);
-  }
-  return ids;
+async function loadWatermarkIso(admin: AdminClient, userId: string): Promise<string | null> {
+  const { data, error } = await admin
+    .from("users")
+    .select("whatsapp_group_catchup_since")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message || "קריאת סימן הקליטה נכשלה");
+  return typeof data?.whatsapp_group_catchup_since === "string"
+    ? data.whatsapp_group_catchup_since
+    : null;
 }
 
-async function insertCatchupTexts(
+async function writeWatermark(
   admin: AdminClient,
   userId: string,
-  messages: GreenApiJournalText[],
-): Promise<number> {
-  if (messages.length === 0) return 0;
-  const now = Date.now();
-  const rows = messages.map((message, index) => ({
-    user_id: userId,
-    title: titleFromText(message.text),
-    content: message.text,
-    is_actionable: true,
-    status: "inbox" as const,
-    due_date: null,
-    tags: [] as string[],
-    metadata: {
-      source: "whatsapp_text",
-      whatsapp_message_id: message.messageId,
-      chat_id: message.chatId,
-      channel: "whatsapp",
-      catchup: true,
-    },
-    sort_order: now + index * 10,
-    last_interacted_at: new Date(now).toISOString(),
-  }));
-  const { error } = await admin.from("mindtasker_items").insert(rows);
-  if (error) throw new Error(error.message || "שמירת משימות מהקבוצה נכשלה");
-  return messages.length;
+  iso: string,
+  onlyIfNull: boolean,
+): Promise<void> {
+  const update = admin.from("users").update({ whatsapp_group_catchup_since: iso }).eq("id", userId);
+  const { error } = onlyIfNull
+    ? await update.is("whatsapp_group_catchup_since", null)
+    : await update;
+  if (error) throw new Error(error.message || "עדכון סימן הקליטה נכשל");
 }
 
 export async function runWhatsAppGroupInboxCatchup(
   admin: AdminClient,
   userId: string,
   gateway: CatchupGateway,
+  options: GroupInboxCatchupOptions = {},
 ): Promise<GroupInboxCatchupResult> {
+  const nowMs = options.nowMs ?? Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+  const fetchers: CatchupFetchers = options.fetchers ?? {
+    journal: fetchGreenApiJournalTexts,
+    history: fetchGreenApiChatHistoryTexts,
+  };
   const creds = asCreds(gateway);
-  const journal = await fetchGreenApiJournalTexts(creds, 10080);
+  const resolved = resolveGroupCatchupWatermark({
+    sinceIso: await loadWatermarkIso(admin, userId),
+    connectedAtIso: gateway.connected_at ?? null,
+    nowMs,
+  });
+  if (resolved.writeIso) {
+    await writeWatermark(admin, userId, resolved.writeIso, resolved.initializeOnly);
+  }
+
+  const lookbackMinutes = resolved.initializeOnly
+    ? UNBOUND_LOOKBACK_MINUTES
+    : catchupLookbackMinutes(resolved.sinceSec, nowSec);
+  const journal = await fetchers.journal(creds, lookbackMinutes);
   const boundChatId = await bindCaptureGroup(admin, userId, creds, journal);
-  const history = boundChatId
-    ? await fetchGreenApiChatHistoryTexts(creds, boundChatId, HISTORY_COUNT)
-    : [];
-  const selected = selectCatchupMessages(
-    [...journal, ...history],
-    boundChatId,
-    Math.floor(Date.now() / 1000),
-  );
-  const known = await existingWhatsAppMessageIds(admin, userId);
-  const fresh = selected
-    .filter((row) => !known.has(row.messageId))
-    .sort((a, b) => b.timestamp - a.timestamp)
-    .slice(0, CATCHUP_MAX_INSERTS);
-  const inserted = await insertCatchupTexts(admin, userId, fresh);
+  if (resolved.initializeOnly || !boundChatId || !gateway.connected_at) {
+    // No watermark, no capture group, or the session is not authorized yet.
+    // Never pull the 7-day journal into the notebook from the connect screen.
+    return { ok: true, catchup: true, boundChatId, scanned: 0, inserted: 0 };
+  }
+
+  const history = await fetchers.history(creds, boundChatId, HISTORY_COUNT);
+  const rows = [...journal, ...history];
+  const selected = selectNewGroupMessages(rows, {
+    chatId: boundChatId,
+    sinceSec: resolved.sinceSec,
+    nowSec,
+  });
+  const fresh: GreenApiJournalText[] = [];
+  for (const message of selected) {
+    if (fresh.length >= GROUP_CATCHUP_MAX_INSERTS) break;
+    if (await isGroupMessageKnown(admin, userId, message.messageId)) continue;
+    if (!(await claimGroupMessage(admin, userId, message.messageId, "connect"))) continue;
+    fresh.push(message);
+  }
+  if (fresh.length > 0) {
+    const rowsToInsert = fresh.map((message, index) => ({
+      user_id: userId,
+      title: titleFromText(message.text),
+      content: message.text,
+      is_actionable: true,
+      status: "inbox" as const,
+      due_date: null,
+      tags: [] as string[],
+      metadata: {
+        source: "whatsapp_text",
+        whatsapp_message_id: message.messageId,
+        chat_id: message.chatId,
+        channel: "whatsapp",
+        catchup: true,
+        catchup_via: "connect",
+      },
+      sort_order: nowMs + index * 10,
+      last_interacted_at: new Date(nowMs).toISOString(),
+    }));
+    const { error } = await admin.from("mindtasker_items").insert(rowsToInsert);
+    if (error) {
+      await admin
+        .from("whatsapp_inbound_seen")
+        .delete()
+        .eq("user_id", userId)
+        .eq("via", "connect")
+        .in("message_id", fresh.map((message) => message.messageId));
+      throw new Error(error.message || "שמירת משימות מהקבוצה נכשלה");
+    }
+  }
+  if (rows.length > 0) {
+    const hitCap = fresh.length >= GROUP_CATCHUP_MAX_INSERTS;
+    const newestInsertedSec = fresh.length > 0 ? fresh[fresh.length - 1]!.timestamp : null;
+    const next = advancedCatchupWatermarkIso({ nowMs, hitCap, newestInsertedSec });
+    if (Date.parse(next) > resolved.sinceSec * 1000) {
+      await writeWatermark(admin, userId, next, false);
+    }
+  }
   return {
     ok: true,
     catchup: true,
     boundChatId,
     scanned: selected.length,
-    inserted,
+    inserted: fresh.length,
   };
 }

@@ -109,6 +109,10 @@ describe("catch-up journal texts", () => {
     );
     assert.equal(shouldCatchupCaptureText("בבי מה המשימות היום"), false);
     assert.equal(shouldCatchupCaptureText("תפריט"), false);
+    assert.equal(shouldCatchupCaptureText("⏰ תזכורת משימה מ-BabiTk\n\nלקנות חלב"), false);
+    assert.equal(shouldCatchupCaptureText("📒 יש לך פריט אחד במחברת שמחכה לטיפול"), false);
+    assert.equal(shouldCatchupCaptureText("📒 יש לך 3 פריטים במחברת שמחכים לטיפול"), false);
+    assert.equal(shouldCatchupCaptureText("ריכוז תזכורות (17/12/2026) מ-BabiTk"), false);
     const rows = collectJournalTexts([
       {
         idMessage: "out-1",
@@ -166,6 +170,51 @@ describe("catch-up journal texts", () => {
     assert.equal(unbound.length, 0);
     const bound = selectCatchupMessages(rows, "120363aaa@g.us", 1_700_000_200);
     assert.equal(bound.length, 1);
+  });
+
+  it("drops sendByApi rows and bot notices even when the capture group is bound", () => {
+    const rows = collectJournalTexts([
+      {
+        idMessage: "api-1",
+        type: "outgoing",
+        sendByApi: true,
+        chatId: "120363aaa@g.us",
+        textMessage: "לקנות חלב",
+        timestamp: 1_700_000_000,
+      },
+      {
+        idMessage: "bot-1",
+        type: "outgoing",
+        chatId: "120363aaa@g.us",
+        textMessage: "⏰ תזכורת משימה מ-BabiTk\n\nלקנות חלב",
+        timestamp: 1_700_000_010,
+      },
+      {
+        idMessage: "user-1",
+        type: "outgoing",
+        chatId: "120363aaa@g.us",
+        textMessage: "לקנות חלב",
+        timestamp: 1_700_000_020,
+      },
+    ]);
+    assert.deepEqual(rows.map((row) => row.messageId), ["user-1"]);
+    const selected = selectCatchupMessages(
+      [
+        ...rows,
+        {
+          messageId: "api-injected",
+          chatId: "120363aaa@g.us",
+          text: "לקנות חלב",
+          timestamp: 1_700_000_030,
+          chatName: "",
+          outgoing: true,
+          sendByApi: true,
+        },
+      ],
+      "120363aaa@g.us",
+      1_700_000_200,
+    );
+    assert.deepEqual(selected.map((row) => row.messageId), ["user-1"]);
   });
 });
 
