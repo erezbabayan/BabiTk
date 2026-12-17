@@ -26,6 +26,7 @@ import { ColumnSearchBar } from "./src/components/ColumnSearchBar";
 import { ItemEditModal } from "./src/components/ItemEditModal";
 import { QuickCaptureBar } from "./src/components/QuickCaptureBar";
 import { SettingsScreen } from "./src/components/SettingsScreen";
+import type { SignedInUserMetadata } from "./src/lib/user-display-name";
 import { LoginScreen } from "./src/components/LoginScreen";
 import { BoardBrushMark, MindTaskerLogo, type BoardMarkTone } from "./src/components/MindTaskerLogo";
 import { TagFilterBar } from "./src/components/TagFilterBar";
@@ -123,14 +124,21 @@ function MainApp({
   onSignOut,
   userId,
   userEmail,
+  userMetadata,
 }: {
   onSignOut: () => void;
   userId: string;
   userEmail?: string | null;
+  userMetadata?: SignedInUserMetadata;
 }) {
   return (
     <UserTagsProvider userId={userId} userEmail={userEmail ?? undefined}>
-      <MainAppInner onSignOut={onSignOut} userId={userId} userEmail={userEmail} />
+      <MainAppInner
+        onSignOut={onSignOut}
+        userId={userId}
+        userEmail={userEmail}
+        userMetadata={userMetadata}
+      />
     </UserTagsProvider>
   );
 }
@@ -139,10 +147,12 @@ function MainAppInner({
   onSignOut,
   userId,
   userEmail,
+  userMetadata,
 }: {
   onSignOut: () => void;
   userId: string;
   userEmail?: string | null;
+  userMetadata?: SignedInUserMetadata;
 }) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("inbox");
@@ -1165,6 +1175,7 @@ function MainAppInner({
         visible={settingsVisible}
         userId={userId}
         userEmail={userEmail}
+        userMetadata={userMetadata}
         summary={summary}
         onOpenPaywall={() => {
           setPaywallCode(null);
@@ -1406,6 +1417,7 @@ function AppRoot() {
           }}
           userId={session.user.id}
           userEmail={session.user.email}
+          userMetadata={session.user.user_metadata}
         />
       </GestureHandlerRootView>
     </SafeAreaProvider>
