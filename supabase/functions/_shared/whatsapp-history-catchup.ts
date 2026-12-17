@@ -26,6 +26,7 @@ import {
   historyImageMessage,
   type ParsedGreenApiMessage,
 } from "./green-api.ts";
+import { unixTimestampSec } from "./green-api-chats.ts";
 
 type AdminClient = ReturnType<typeof createClient>;
 
@@ -49,22 +50,34 @@ interface HistoryMediaRow {
   fileName?: string;
   caption?: string;
   sendByApi?: boolean;
+  timestamp?: number | string;
 }
 
-async function loadCaptureChatId(
+async function loadCaptureChat(
   supabase: AdminClient,
   userId: string,
-): Promise<string> {
+): Promise<{ chatId: string; sinceSec: number }> {
   const { data } = await supabase
     .from("users")
-    .select("whatsapp_capture_group_chat_id")
+    .select("whatsapp_capture_group_chat_id, whatsapp_group_catchup_since")
     .eq("id", userId)
     .maybeSingle();
   const capture =
     typeof data?.whatsapp_capture_group_chat_id === "string"
       ? data.whatsapp_capture_group_chat_id.trim()
       : "";
-  return capture.endsWith("@g.us") || capture.endsWith("@c.us") ? capture : "";
+  const chatId = capture.endsWith("@g.us") || capture.endsWith("@c.us") ? capture : "";
+  const sinceMs = Date.parse(
+    typeof data?.whatsapp_group_catchup_since === "string" ? data.whatsapp_group_catchup_since : "",
+  );
+  return { chatId, sinceSec: Number.isFinite(sinceMs) ? Math.floor(sinceMs / 1000) : 0 };
+}
+
+function historyRowAfterWatermark(row: HistoryMediaRow, sinceSec: number): boolean {
+  if (!sinceSec) return true;
+  const timestamp = unixTimestampSec(row.timestamp);
+  if (!timestamp) return true;
+  return timestamp > sinceSec;
 }
 
 async function fetchChatHistory(
@@ -124,14 +137,15 @@ export async function catchUpCaptureVoice(options: {
     imagesInserted: 0,
     imagesTranscribed: 0,
   };
-  const capture = await loadCaptureChatId(options.supabase, options.userId);
+  const captureState = await loadCaptureChat(options.supabase, options.userId);
+  const capture = captureState.chatId;
   if (!capture) return result;
 
-  const rows = await fetchChatHistory(
+  const rows = (await fetchChatHistory(
     options.gateway,
     capture,
     options.count ?? 20,
-  );
+  )).filter((row) => historyRowAfterWatermark(row, captureState.sinceSec));
   const messages = historyAudioMessages(capture, rows);
   const images = historyImageMessages(capture, rows);
   const toTranscribe: VoiceItemRow[] = [];

@@ -22,7 +22,7 @@ import {
 } from "../_shared/green-api-connect-mode.ts";
 import { isSystemWhatsAppReply } from "../_shared/green-api.ts";
 import { catchUpCaptureVoice } from "../_shared/whatsapp-history-catchup.ts";
-import { fetchGreenApiGroups } from "../_shared/green-api-chats.ts";
+import { fetchGreenApiGroups, unixTimestampSec } from "../_shared/green-api-chats.ts";
 import { runWhatsAppGroupInboxCatchup } from "../_shared/whatsapp-group-inbox-catchup.ts";
 import { noteTkActivity } from "../_shared/tk-activity.ts";
 
@@ -85,12 +85,16 @@ async function backfillCaptureHistory(
 ): Promise<number> {
   const { data } = await supabase
     .from("users")
-    .select("whatsapp_capture_group_chat_id, whatsapp_capture_group_name")
+    .select("whatsapp_capture_group_chat_id, whatsapp_capture_group_name, whatsapp_group_catchup_since")
     .eq("id", userId)
     .maybeSingle();
   const capture = typeof data?.whatsapp_capture_group_chat_id === "string"
     ? data.whatsapp_capture_group_chat_id.trim()
     : "";
+  const sinceMs = Date.parse(
+    typeof data?.whatsapp_group_catchup_since === "string" ? data.whatsapp_group_catchup_since : "",
+  );
+  const sinceSec = Number.isFinite(sinceMs) ? Math.floor(sinceMs / 1000) : Math.floor(Date.now() / 1000);
   if (!capture.endsWith("@g.us") && !capture.endsWith("@c.us")) return 0;
 
   const histRes = await fetch(
@@ -130,9 +134,12 @@ async function backfillCaptureHistory(
       mimeType?: string;
       fileName?: string;
       sendByApi?: boolean;
+      timestamp?: number | string;
       extendedTextMessage?: { text?: string };
     };
     if (item.sendByApi === true) continue;
+    const timestamp = unixTimestampSec(item.timestamp);
+    if (!(timestamp > sinceSec)) continue;
     const messageId = item.idMessage?.trim() ?? "";
     if (!messageId) continue;
     const isAudio =
@@ -367,6 +374,15 @@ async function linkUserPhone(
   if (error) {
     console.error("whatsapp phone link failed", error.message);
   }
+}
+
+async function raiseGroupCatchupWatermark(userId: string, iso: string): Promise<void> {
+  if (!SERVICE_ROLE) return;
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await admin.from("users").update({ whatsapp_group_catchup_since: iso }).eq("id", userId);
+  if (error) console.error("catchup watermark reset failed", error.message);
 }
 
 async function readConnectStatus(
@@ -977,6 +993,11 @@ Deno.serve(async (req) => {
     mode: action === "sendWelcome" ? "phone" : mode,
     action,
   });
+  const justAuthorized = status.authorized && !wasConnected;
+  if (justAuthorized) {
+    // Reconnect must not replay weeks of capture-group history into the notebook.
+    await raiseGroupCatchupWatermark(userId, new Date().toISOString());
+  }
   const shouldBackfill =
     status.authorized &&
     (action === "configureWebhook" ||

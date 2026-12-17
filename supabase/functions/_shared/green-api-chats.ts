@@ -1,5 +1,7 @@
 /** List and match WhatsApp groups from Green-API for capture binding. */
 
+import { isBotSentWhatsAppText } from "./whatsapp-bot-text.ts";
+
 export type GreenApiGroup = {
   chatId: string;
   name: string;
@@ -205,7 +207,21 @@ export type GreenApiJournalText = {
   timestamp: number;
   chatName: string;
   outgoing: boolean;
+  /** Green-API history flag: the instance sent this message through the API. */
+  sendByApi?: boolean;
 };
+
+/** Green-API timestamps are unix seconds; some payloads use milliseconds. */
+export function unixTimestampSec(value: unknown): number {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : 0;
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n > 10_000_000_000 ? Math.floor(n / 1000) : Math.floor(n);
+}
 
 function greenApiBase(apiUrl?: string): string {
   return (apiUrl?.trim() || "https://api.greenapi.com").replace(/\/$/, "");
@@ -235,16 +251,7 @@ function journalTextFromRow(row: RawChatRow): string {
 
 export function shouldCatchupCaptureText(text: string): boolean {
   const trimmed = text.trim();
-  if (!trimmed) return false;
-  if (
-    trimmed.startsWith("BabiTk") ||
-    trimmed.startsWith("נפתחו ") ||
-    trimmed.startsWith("קלטתי") ||
-    trimmed.startsWith("נקלט ") ||
-    trimmed.startsWith("לא הצלחתי")
-  ) {
-    return false;
-  }
+  if (!trimmed || isBotSentWhatsAppText(trimmed)) return false;
   if (
     /^(?:בבי[\s,:\-]|תפריט$|בוצע(?:\s+\d+)?$|דחה\b|מחר$|\*|עזרה$)/u.test(trimmed)
   ) {
@@ -263,6 +270,7 @@ export function selectCatchupMessages(
   const seen = new Set<string>();
   const out: GreenApiJournalText[] = [];
   for (const row of rows) {
+    if (row.sendByApi === true) continue;
     if (row.timestamp > 0 && row.timestamp < oldest) continue;
     if (!shouldCatchupCaptureText(row.text)) continue;
     if (capture) {
@@ -318,13 +326,7 @@ export function collectJournalTexts(
     const messageId = messageIdFromRow(row);
     if (!messageId || seen.has(messageId)) continue;
     seen.add(messageId);
-    const timestampRaw = row.timestamp;
-    const timestamp =
-      typeof timestampRaw === "number"
-        ? timestampRaw
-        : typeof timestampRaw === "string" && /^\d+$/.test(timestampRaw)
-          ? Number(timestampRaw)
-          : 0;
+    const timestamp = unixTimestampSec(row.timestamp);
     out.push({
       messageId,
       chatId,

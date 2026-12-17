@@ -5,6 +5,9 @@
  * the webhook never handled, and only ones newer than the user's watermark
  * (users.whatsapp_group_catchup_since). Nothing at or before the watermark is
  * ever imported; a message with an unknown timestamp is skipped.
+ * Bot-sent texts and Green-API `sendByApi` rows are skipped. When the gateway's
+ * connected_at is newer than the watermark (a reconnect), the watermark is raised
+ * to that moment before anything is imported.
  *
  * Dedupe, keyed by Green-API message id:
  *  - skip ids in whatsapp_inbound_seen (webhook marks every message it handled),
@@ -56,6 +59,61 @@ export type GroupCatchupRunResult = {
   details: GroupCatchupUserResult[];
 };
 
+export type ResolvedCatchupWatermark = {
+  sinceIso: string;
+  sinceSec: number;
+  /** Persist before importing. Null when the stored watermark already stands. */
+  writeIso: string | null;
+  /** No watermark yet: write `writeIso` and import nothing on this run. */
+  initializeOnly: boolean;
+};
+
+/**
+ * Floor for a catch-up run.
+ * A missing watermark starts at now and imports nothing.
+ * A gateway that (re)authorized after the watermark — `connectedAt` is newer —
+ * raises the floor to that moment so reconnect never backfills stale history.
+ */
+export function resolveGroupCatchupWatermark(input: {
+  sinceIso: string | null;
+  connectedAtIso?: string | null;
+  nowMs: number;
+}): ResolvedCatchupWatermark {
+  const nowIso = new Date(input.nowMs).toISOString();
+  const sinceMs = input.sinceIso ? Date.parse(input.sinceIso) : NaN;
+  const connectedMs = input.connectedAtIso ? Date.parse(input.connectedAtIso) : NaN;
+  if (!Number.isFinite(sinceMs) || sinceMs <= 0) {
+    return { sinceIso: nowIso, sinceSec: Math.floor(input.nowMs / 1000), writeIso: nowIso, initializeOnly: true };
+  }
+  if (Number.isFinite(connectedMs) && connectedMs > sinceMs) {
+    const sinceIso = new Date(connectedMs).toISOString();
+    return {
+      sinceIso,
+      sinceSec: Math.floor(connectedMs / 1000),
+      writeIso: sinceIso,
+      initializeOnly: false,
+    };
+  }
+  return {
+    sinceIso: input.sinceIso ?? nowIso,
+    sinceSec: Math.floor(sinceMs / 1000),
+    writeIso: null,
+    initializeOnly: false,
+  };
+}
+
+/** Next watermark after a run that fully handled its window. Never moves backward. */
+export function advancedCatchupWatermarkIso(input: {
+  nowMs: number;
+  hitCap: boolean;
+  newestInsertedSec: number | null;
+}): string {
+  if (input.hitCap && input.newestInsertedSec && input.newestInsertedSec > 0) {
+    return new Date(input.newestInsertedSec * 1000).toISOString();
+  }
+  return new Date(input.nowMs - GROUP_CATCHUP_GRACE_SECONDS * 1000).toISOString();
+}
+
 /** Pure: which journal/history rows are new capture-group texts eligible for import. */
 export function selectNewGroupMessages(
   rows: GreenApiJournalText[],
@@ -68,6 +126,7 @@ export function selectNewGroupMessages(
   const out: GreenApiJournalText[] = [];
   for (const row of rows) {
     if (!row.messageId || seen.has(row.messageId)) continue;
+    if (row.sendByApi === true) continue;
     if (row.chatId !== chatId) continue;
     if (!(row.timestamp > options.sinceSec)) continue; // unknown (0) or at/before watermark
     if (row.timestamp > newest) continue; // webhook grace window
@@ -123,6 +182,18 @@ export async function claimGroupMessage(admin: AnyAdmin, userId: string, message
   return Array.isArray(data) && data.length > 0;
 }
 
+/** True when this id is already in the shared inbound ledger. Lookup errors fail open. */
+export async function whatsAppInboundAlreadySeen(admin: AnyAdmin, userId: string, messageId: string): Promise<boolean> {
+  if (!userId || !messageId) return false;
+  try {
+    return await hasRow(
+      admin.from("whatsapp_inbound_seen").select("message_id").eq("user_id", userId).eq("message_id", messageId).limit(1),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Webhook side: remember a handled message id. Never throws. */
 export async function markWhatsAppInboundSeen(admin: AnyAdmin, userId: string, messageId: string): Promise<void> {
   if (!userId || !messageId) return;
@@ -135,12 +206,18 @@ export async function markWhatsAppInboundSeen(admin: AnyAdmin, userId: string, m
   }
 }
 
-type EligibleUser = { id: string; chatId: string; since: string | null; creds: GreenApiCreds };
+type EligibleUser = {
+  id: string;
+  chatId: string;
+  since: string | null;
+  connectedAt: string | null;
+  creds: GreenApiCreds;
+};
 
 async function loadEligibleUsers(admin: AnyAdmin): Promise<EligibleUser[]> {
   const { data: gateways, error } = await admin
     .from("whatsapp_gateways")
-    .select("user_id,instance_id,api_token,api_url")
+    .select("user_id,instance_id,api_token,api_url,connected_at")
     .not("instance_id", "is", null);
   if (error) throw new Error(error.message || "gateways lookup failed");
   const out: EligibleUser[] = [];
@@ -161,6 +238,7 @@ async function loadEligibleUsers(admin: AnyAdmin): Promise<EligibleUser[]> {
       id: String(user.id),
       chatId,
       since: typeof user.whatsapp_group_catchup_since === "string" ? user.whatsapp_group_catchup_since : null,
+      connectedAt: typeof gateway.connected_at === "string" ? gateway.connected_at : null,
       creds: {
         instanceId,
         apiToken,
@@ -186,17 +264,29 @@ async function catchUpOne(
     duplicates: 0,
     inserted: 0,
   };
-  if (!user.since) {
+  const resolved = resolveGroupCatchupWatermark({
+    sinceIso: user.since,
+    connectedAtIso: user.connectedAt,
+    nowMs,
+  });
+  if (resolved.initializeOnly) {
     // First time this user is seen: start the watermark now, import nothing.
-    if (!dryRun) {
-      const iso = new Date(nowMs).toISOString();
-      await admin.from("users").update({ whatsapp_group_catchup_since: iso }).eq("id", user.id).is("whatsapp_group_catchup_since", null);
-      result.watermark = iso;
+    if (!dryRun && resolved.writeIso) {
+      await admin.from("users").update({ whatsapp_group_catchup_since: resolved.writeIso }).eq("id", user.id).is("whatsapp_group_catchup_since", null);
+      result.watermark = resolved.writeIso;
       result.initializedWatermark = true;
     }
     return result;
   }
-  const sinceSec = Math.floor(Date.parse(user.since) / 1000);
+  const sinceIso = resolved.sinceIso;
+  const sinceSec = resolved.sinceSec;
+  if (resolved.writeIso) {
+    // Reconnect: the gateway authorized after the stored watermark. Do not backfill the gap.
+    result.watermark = resolved.writeIso;
+    if (!dryRun) {
+      await admin.from("users").update({ whatsapp_group_catchup_since: resolved.writeIso }).eq("id", user.id);
+    }
+  }
   const nowSec = Math.floor(nowMs / 1000);
   if (!Number.isFinite(sinceSec) || sinceSec <= 0) return result;
   if (nowSec - GROUP_CATCHUP_GRACE_SECONDS <= sinceSec) return result; // nothing can be eligible yet
@@ -229,7 +319,12 @@ async function catchUpOne(
     result.wouldInsert = fresh.length;
     return result;
   }
-  if (fresh.length === 0) return result;
+  const hitCap = fresh.length >= GROUP_CATCHUP_MAX_INSERTS;
+  const newestInsertedSec = fresh.length > 0 ? fresh[fresh.length - 1]!.timestamp : null;
+  if (fresh.length === 0) {
+    await advanceProcessedWatermark(admin, user.id, result, sinceIso, nowMs, rows.length, false, null);
+    return result;
+  }
   const rowsToInsert = fresh.map((message, index) => ({
     user_id: user.id,
     title: titleFromText(message.text),
@@ -257,7 +352,25 @@ async function catchUpOne(
     throw new Error(error.message || "insert failed");
   }
   result.inserted = fresh.length;
+  await advanceProcessedWatermark(admin, user.id, result, sinceIso, nowMs, rows.length, hitCap, newestInsertedSec);
   return result;
+}
+
+async function advanceProcessedWatermark(
+  admin: AnyAdmin,
+  userId: string,
+  result: GroupCatchupUserResult,
+  sinceIso: string,
+  nowMs: number,
+  scanned: number,
+  hitCap: boolean,
+  newestInsertedSec: number | null,
+): Promise<void> {
+  if (scanned <= 0) return;
+  const next = advancedCatchupWatermarkIso({ nowMs, hitCap, newestInsertedSec });
+  if (!(Date.parse(next) > Date.parse(sinceIso))) return;
+  await admin.from("users").update({ whatsapp_group_catchup_since: next }).eq("id", userId);
+  result.watermark = next;
 }
 
 export async function runScheduledGroupCatchup(

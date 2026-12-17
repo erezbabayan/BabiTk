@@ -311,11 +311,21 @@ export function isSystemWhatsAppReply(text: string): boolean {
   const t = text.trim();
   return (
     t.startsWith("BabiTk") ||
+    t.startsWith("*BabiTk") ||
+    t.includes("מ-BabiTk") ||
     t.startsWith("נפתחו ") ||
     t.startsWith("קלטתי") ||
+    t.startsWith("נקלט") ||
+    t.startsWith("לא הצלחתי") ||
+    t.startsWith("לא שמרתי") ||
     t.startsWith("📋") ||
     t.startsWith("⏰ תזכורת") ||
     t.startsWith("🗓") ||
+    t.startsWith("📒") ||
+    t.includes("במחברת שמחכה") ||
+    t.includes("במחברת שמחכים") ||
+    t.startsWith("ריכוז תזכורות") ||
+    t.startsWith("סיכום השבוע") ||
     t.startsWith("בוקר טוב") ||
     t.startsWith("אין משימות") ||
     t.startsWith("סומן כבוצע") ||
@@ -324,7 +334,17 @@ export function isSystemWhatsAppReply(text: string): boolean {
     t.includes("השב:") ||
     t.startsWith("הגעת למכסת") ||
     t.startsWith("אפשר לשאול אותי") ||
+    t.startsWith("אפשר לפרק את זה") ||
     t.startsWith("בקבוצה הזו אפשר") ||
+    t.startsWith("לא מצאתי פריט") ||
+    t.startsWith("לא מצאתי כרטיס") ||
+    t.startsWith("מצאתי על «") ||
+    t.startsWith("המשימה הזו עדיין פתוחה") ||
+    t.startsWith("המשימות האלה עדיין פתוחות") ||
+    t.startsWith("בוטלה הקליטה") ||
+    t.startsWith("הסימון «בוצע» בוטל") ||
+    t.startsWith("הדחייה בוטלה") ||
+    t.startsWith("קוד האימות שלך ב-BabiTk") ||
     t.includes("לא נרשם פריט")
   );
 }
