@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import {
   clearWhatsAppGateway,
@@ -11,7 +11,9 @@ import {
 } from "../lib/whatsapp-gateway";
 import {
   formatPairingCode,
+  greenConnectQuery,
   preferPhonePairingOnThisDevice,
+  qrPanelMessage,
   WHATSAPP_PAIRING_HINT,
   WHATSAPP_SCAN_HINT,
 } from "../lib/whatsapp-pairing";
@@ -40,12 +42,31 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
   );
   const [phone, setPhone] = useState("");
   const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const methodRef = useRef(method);
+  const pairingRef = useRef(pairingCode);
+  methodRef.current = method;
+  pairingRef.current = pairingCode;
+  const refreshRef = useRef<
+    (action?: GreenConnectAction, extra?: { phone?: string; includeQr?: boolean; mode?: "qr" | "phone" }) => Promise<GreenConnectStatus | null>
+  >(async () => null);
 
   async function refreshStatus(
     action: GreenConnectAction = "status",
-    extra?: { phone?: string },
+    extra?: { phone?: string; includeQr?: boolean; mode?: "qr" | "phone" },
   ): Promise<GreenConnectStatus | null> {
-    const next = await invokeGreenConnect(action, extra);
+    const query =
+      action === "pairingCode"
+        ? { includeQr: false as const, mode: "phone" as const, phone: extra?.phone }
+        : action === "reboot" || action === "sendWelcome"
+          ? { includeQr: false as const, mode: "phone" as const }
+          : extra?.mode || typeof extra?.includeQr === "boolean"
+            ? extra
+            : greenConnectQuery(methodRef.current, pairingRef.current);
+    const next = await invokeGreenConnect(action, {
+      includeQr: query?.includeQr,
+      mode: query?.mode,
+      ...(extra?.phone ? { phone: extra.phone } : {}),
+    });
     setStatus(next);
     if (next.instanceId) setInstanceId(next.instanceId);
     if (next.configured) setShowKeys(false);
@@ -56,6 +77,7 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
     }
     return next;
   }
+  refreshRef.current = refreshStatus;
 
   useEffect(() => {
     let cancelled = false;
@@ -89,10 +111,14 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
   }, []);
 
   useEffect(() => {
-    if (!status?.configured || status.authorized) return;
+    if (!status?.configured) return;
+    const waiting = !status.authorized;
     const timer = window.setInterval(() => {
-      void refreshStatus("status").catch(() => undefined);
-    }, 4000);
+      const query = waiting
+        ? greenConnectQuery(methodRef.current, pairingRef.current)
+        : { includeQr: false as const, mode: "phone" as const };
+      void refreshRef.current("status", query).catch(() => undefined);
+    }, waiting ? 4000 : 10000);
     return () => window.clearInterval(timer);
   }, [status?.configured, status?.authorized]);
 
@@ -134,7 +160,11 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
       const next = await refreshStatus("pairingCode", { phone });
       if (next?.pairingCode) {
         setPairingCode(next.pairingCode);
-        setMessage("הזינו את הקוד בוואטסאפ. אחרי החיבור תתקבל הודעת אישור.");
+        setMessage(
+          next.needsRestart
+            ? next.hint
+            : "הזינו את הקוד בוואטסאפ. אחרי החיבור תתקבל הודעת אישור.",
+        );
       } else if (next?.authorized) {
         setMessage("הוואטסאפ כבר מחובר.");
       } else {
@@ -143,6 +173,21 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "בקשת קוד החיבור נכשלה");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReboot() {
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    setPairingCode(null);
+    try {
+      const next = await refreshStatus("reboot");
+      setMessage(next?.hint || "החיבור אותחל. המתינו שיעלה ואז נסו שוב.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "אתחול החיבור נכשל");
     } finally {
       setSaving(false);
     }
@@ -202,6 +247,7 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
       {connected ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
           <p className="font-medium">הוואטסאפ מחובר</p>
+          {status?.stateLabel ? <p className="mt-1 text-xs">מצב החיבור: {status.stateLabel}</p> : null}
           <p className="mt-1 text-xs">{status?.hint}</p>
           {status?.linkedPhone ? (
             <p className="mt-1 text-xs" dir="ltr">
@@ -231,13 +277,33 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
 
       {waiting || !connected ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          {status?.configured ? (
+            <p className="mb-2 font-medium">הוואטסאפ לא מחובר</p>
+          ) : null}
+          {status?.stateLabel ? (
+            <p className="mb-2 text-xs">מצב החיבור: {status.stateLabel}</p>
+          ) : null}
+          {status?.needsRestart ? (
+            <button
+              type="button"
+              className="mb-3 text-xs font-medium underline"
+              onClick={() => void handleReboot()}
+              disabled={saving}
+            >
+              {saving ? "מאתחל…" : "אתחל חיבור"}
+            </button>
+          ) : null}
           <div className="flex gap-2">
             <button
               type="button"
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
                 method === "qr" ? "bg-amber-900 text-white" : "bg-white text-amber-900"
               }`}
-              onClick={() => setMethod("qr")}
+              onClick={() => {
+                setPairingCode(null);
+                setMethod("qr");
+                void refreshRef.current("status", { includeQr: true, mode: "qr" }).catch(() => undefined);
+              }}
             >
               סריקת QR
             </button>
@@ -262,14 +328,10 @@ export function GreenApiConnectSettings({ onLinked }: GreenApiConnectSettingsPro
                   className="mx-auto mt-3 h-52 w-52 rounded-lg bg-white p-2"
                   src={`data:image/png;base64,${status.qrBase64}`}
                 />
-              ) : status?.configured ? (
-                <p className="mt-3 text-xs">טוען QR...</p>
               ) : (
-                <p className="mt-3 text-xs">
-                  אם ה-QR לא מופיע, השלימו קודם את ההגדרה החד-פעמית למטה — ואז הסריקה תופיע כאן.
-                </p>
+                <p className="mt-3 text-xs">{qrPanelMessage(status)}</p>
               )}
-              {status?.qrPageUrl ? (
+              {status?.qrPageUrl && !status.needsRestart ? (
                 <a
                   className="mt-2 inline-block text-xs underline"
                   href={status.qrPageUrl}

@@ -48,6 +48,33 @@ export function formatPairingCode(code: string): string {
 export const WHATSAPP_WELCOME_MESSAGE =
   "BabiTk מחובר לוואטסאפ שלך. שאלה למערכת מתחילה ב-בבי, למשל «בבי מה המשימות לשבוע הבא». משימה או הערה — בלי בבי, למשל «תכניס משימה יום רביעי שבוע הבא».";
 
+/** Phone-code login must not ask Green-API for a QR in the same breath. */
+export function greenConnectQuery(
+  method: "qr" | "phone",
+  pairingCode: string | null,
+): { includeQr: boolean; mode: "qr" | "phone" } {
+  if (method === "phone" || Boolean(pairingCode && pairingCode.trim())) {
+    return { includeQr: false, mode: "phone" };
+  }
+  return { includeQr: true, mode: "qr" };
+}
+
+export function qrPanelMessage(status: {
+  configured?: boolean;
+  qrBase64?: string | null;
+  hint?: string | null;
+  needsRestart?: boolean;
+  qrType?: string | null;
+} | null): string {
+  if (status?.qrBase64) return "";
+  if (!status?.configured) {
+    return "אם ה-QR לא מופיע, השלימו קודם את ההגדרה החד-פעמית למטה — ואז הסריקה תופיע כאן.";
+  }
+  if (status.needsRestart && status.hint) return status.hint;
+  if (status.qrType && status.qrType !== "qrCode" && status.hint) return status.hint;
+  return "מכין QR…";
+}
+
 export function preferPhonePairingOnThisDevice(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return false;
