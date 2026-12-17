@@ -57,30 +57,56 @@ import {
   loadHebrewCalendarEnabled,
   setHebrewCalendarEnabled,
 } from "../lib/hebrew-calendar-pref";
+import {
+  resolveSignedInDisplayName,
+  signedInEmailDetail,
+  type SignedInUserMetadata,
+} from "../lib/user-display-name";
 
 
 function SettingsMenuRow({
   icon,
   logo,
   label,
+  detail,
   onPress,
   disabled,
+  accessibilityLabel,
 }: {
   icon?: NotebookIconName;
   logo?: number;
   label: string;
+  detail?: string | null;
   onPress: () => void;
   disabled?: boolean;
+  accessibilityLabel?: string;
 }) {
   return (
-    <Pressable style={styles.row} onPress={onPress} disabled={disabled}>
+    <Pressable
+      style={styles.row}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
       <View style={styles.rowInner}>
         {logo != null ? (
           <Image source={logo} style={styles.rowLogo} accessibilityIgnoresInvertColors />
         ) : icon ? (
           <NotebookIcon name={icon} size={16} tone="slate" />
         ) : null}
-        <Text style={styles.rowText}>{label}</Text>
+        {detail ? (
+          <View style={styles.rowCopy}>
+            <Text style={styles.rowText} numberOfLines={2}>
+              {label}
+            </Text>
+            <Text style={styles.rowDetail} numberOfLines={1}>
+              {detail}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.rowText}>{label}</Text>
+        )}
       </View>
     </Pressable>
   );
@@ -95,6 +121,8 @@ interface SettingsScreenProps {
   userId?: string;
 
   userEmail?: string | null;
+
+  userMetadata?: SignedInUserMetadata;
 
   summary: UsageSummary | null;
 
@@ -119,6 +147,8 @@ export function SettingsScreen({
   userId,
 
   userEmail,
+
+  userMetadata,
 
   summary,
 
@@ -160,6 +190,12 @@ export function SettingsScreen({
   const [hebrewOn, setHebrewOn] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const displayName = resolveSignedInDisplayName({
+    email: userEmail,
+    user_metadata: userMetadata,
+  });
+  const accountEmail = signedInEmailDetail(displayName, userEmail);
+  const profileEmail = profile ? signedInEmailDetail(displayName, profile.email) : null;
 
   useEffect(() => {
 
@@ -285,7 +321,13 @@ export function SettingsScreen({
               />
             </View>
 
-            <SettingsMenuRow icon="keyboard" label="משתמש" onPress={() => setUserVisible(true)} />
+            <SettingsMenuRow
+              icon="keyboard"
+              label={displayName}
+              detail={accountEmail}
+              accessibilityLabel={accountEmail ? `${displayName}, ${accountEmail}` : displayName}
+              onPress={() => setUserVisible(true)}
+            />
             <SettingsMenuRow
               icon="whatsapp"
               label="וואטסאפ — חיבור"
@@ -371,7 +413,8 @@ export function SettingsScreen({
 
           <View style={styles.subSheet}>
 
-            <Text style={styles.subTitle}>משתמש</Text>
+            <Text style={[styles.subTitle, accountEmail ? styles.subTitleTight : null]}>{displayName}</Text>
+            {accountEmail ? <Text style={styles.accountEmail}>{accountEmail}</Text> : null}
 
             {profileLoading ? (
 
@@ -379,9 +422,9 @@ export function SettingsScreen({
 
             ) : profile ? (
               <>
-                <Text style={[styles.profileEmail, { textAlign: "left" }]}>
-                  {profile.email}
-                </Text>
+                {profileEmail && profileEmail !== accountEmail ? (
+                  <Text style={styles.accountEmail}>{profileEmail}</Text>
+                ) : null}
                 <ChangePasswordSection email={profile.email} />
                 <AccountDataSection />
               </>
@@ -611,6 +654,8 @@ const styles = StyleSheet.create({
   },
 
   rowText: { fontSize: 15, textAlign: "right", color: "#334155" },
+  rowCopy: { flex: 1, alignItems: "flex-end" },
+  rowDetail: { fontSize: 12, color: "#64748b", textAlign: "right", marginTop: 2 },
   rowLogo: { width: 20, height: 20, borderRadius: 10 },
   updateBox: {
     marginTop: 14,
@@ -673,8 +718,8 @@ const styles = StyleSheet.create({
   },
 
   subTitle: { fontSize: 18, fontWeight: "700", textAlign: "right", marginBottom: 12 },
-
-  profileEmail: { fontSize: 15, color: "#334155", textAlign: "center", marginBottom: 8 },
+  subTitleTight: { marginBottom: 2 },
+  accountEmail: { fontSize: 13, color: "#64748b", textAlign: "right", marginBottom: 12 },
 
   profileError: { fontSize: 14, color: "#64748b", textAlign: "right", marginBottom: 8 },
 

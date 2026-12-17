@@ -8,9 +8,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ANDROID_BROWSER_RETURN_GRACE_MS,
   classifyNativeGoogleFailure,
+  clearNativeGoogleSession,
   initialAndroidBrowserPhase,
   preferredAndroidBrowserPackage,
   reduceAndroidBrowser,
+  requestNativeGoogleSignIn,
   shouldUseNativeGoogleSignIn,
   type AndroidBrowserEffect,
   type AndroidBrowserEvent,
@@ -96,13 +98,8 @@ async function signInWithNativeGoogle(supabase: SupabaseClient): Promise<"ok" | 
 
   const webClientId = googleWebClientId();
   try {
-    googleSignIn.GoogleSignin.configure({
-      webClientId,
-      scopes: ["email", "profile"],
-      offlineAccess: false,
-    });
-    await googleSignIn.GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: false });
-    const response = await googleSignIn.GoogleSignin.signIn();
+    // signOut after configure forces the Play Services account picker.
+    const response = await requestNativeGoogleSignIn(googleSignIn.GoogleSignin, webClientId);
     if (response.type !== "success") return "cancel";
     const idToken = response.data.idToken;
     if (!idToken) return "fallback";
@@ -120,6 +117,25 @@ async function signInWithNativeGoogle(supabase: SupabaseClient): Promise<"ok" | 
     if (outcome === "busy") throw new Error(GOOGLE_BUSY_MESSAGE);
     if (outcome === "fallback") return "fallback";
     throw googleError(error);
+  }
+}
+
+/**
+ * Clears the Play Services account. Safe on web, iOS, Expo Go, and when the
+ * native module or Play Services is missing — those cases return without throwing.
+ */
+export async function signOutGoogleNative(): Promise<void> {
+  if (!nativeGoogleReady()) return;
+  try {
+    const googleSignIn = await import("@react-native-google-signin/google-signin");
+    googleSignIn.GoogleSignin.configure({
+      webClientId: googleWebClientId(),
+      scopes: ["email", "profile"],
+      offlineAccess: false,
+    });
+    await clearNativeGoogleSession(() => googleSignIn.GoogleSignin.signOut());
+  } catch {
+    // A missing native module must not block app sign-out.
   }
 }
 

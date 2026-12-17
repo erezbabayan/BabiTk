@@ -23,6 +23,7 @@ import { isSupabaseConfigured, requireSupabase } from "../lib/supabase";
 import { shouldUseConvexAuthLogin } from "../lib/auth-mode";
 import { applyRememberMePreference } from "../lib/auth-storage";
 import { clearAllConvexUserCaches } from "../lib/convex-user-cache";
+import { runAppSignOut } from "../lib/app-sign-out";
 
 
 
@@ -284,24 +285,20 @@ export function useAuth() {
 
 
   const signOut = async () => {
-    await clearAllConvexUserCaches();
+    const mode = await runAppSignOut({
+      clearCaches: () => clearAllConvexUserCaches(),
+      signOutGoogle: async () => {
+        const { signOutGoogleNative } = await import("../lib/google-auth");
+        await signOutGoogleNative();
+      },
+      supabaseConfigured: isSupabaseConfigured,
+      exitDemo: () => exitDemoSession(),
+      supabaseSignOut: async () => {
+        await requireSupabase().auth.signOut();
+      },
+    });
 
-    if (!isSupabaseConfigured) {
-
-      await exitDemoSession();
-
-      setSession(null);
-
-      return;
-
-    }
-
-
-
-    const supabase = requireSupabase();
-
-    await supabase.auth.signOut();
-
+    if (mode === "demo") setSession(null);
   };
 
 

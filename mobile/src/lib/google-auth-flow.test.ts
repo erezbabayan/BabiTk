@@ -14,6 +14,7 @@ import {
   looksLikeGoogleWebClientId,
   preferredAndroidBrowserPackage,
   reduceAndroidBrowser,
+  requestNativeGoogleSignIn,
   shouldUseNativeGoogleSignIn,
   type AndroidBrowserPhase,
 } from "./google-auth-flow.ts";
@@ -113,6 +114,69 @@ describe("native error classification", () => {
     assert.equal(classifyNativeGoogleFailure({ code: "ASYNC_OP_IN_PROGRESS" }), "busy");
     assert.equal(classifyNativeGoogleFailure({ code: GOOGLE_NETWORK_ERROR }), "fail");
     assert.equal(classifyNativeGoogleFailure({ message: "nonce mismatch" }), "fail");
+  });
+});
+
+describe("native Google account chooser", () => {
+  const webClientId = "1234567890-abcdef.apps.googleusercontent.com";
+
+  function client(signOut: () => Promise<unknown>) {
+    const calls: string[] = [];
+    return {
+      calls,
+      google: {
+        configure() {
+          calls.push("configure");
+        },
+        signOut() {
+          calls.push("signOut");
+          return signOut();
+        },
+        hasPlayServices() {
+          calls.push("hasPlayServices");
+          return Promise.resolve(true);
+        },
+        signIn() {
+          calls.push("signIn");
+          return Promise.resolve({ type: "success", data: { idToken: "token-1" } });
+        },
+      },
+    };
+  }
+
+  it("calls signOut after configure and before signIn", async () => {
+    let releaseSignOut: () => void = () => {};
+    const signOutGate = new Promise<void>((resolve) => {
+      releaseSignOut = resolve;
+    });
+    const { calls, google } = client(
+      () =>
+        new Promise((resolve) => {
+          signOutGate.then(() => resolve(undefined));
+        }),
+    );
+
+    const pending = requestNativeGoogleSignIn(google, webClientId);
+    await Promise.resolve();
+    assert.deepEqual(calls, ["configure", "signOut"]);
+    releaseSignOut();
+    const response = await pending;
+    assert.deepEqual(calls, ["configure", "signOut", "hasPlayServices", "signIn"]);
+    assert.equal(response.data.idToken, "token-1");
+  });
+
+  it("still opens the chooser when signOut rejects or throws", async () => {
+    const rejected = client(() => Promise.reject(new Error("no cached account")));
+    const rejectedResponse = await requestNativeGoogleSignIn(rejected.google, webClientId);
+    assert.deepEqual(rejected.calls, ["configure", "signOut", "hasPlayServices", "signIn"]);
+    assert.equal(rejectedResponse.data.idToken, "token-1");
+
+    const thrown = client(() => {
+      throw new Error("Play Services missing");
+    });
+    const thrownResponse = await requestNativeGoogleSignIn(thrown.google, webClientId);
+    assert.deepEqual(thrown.calls, ["configure", "signOut", "hasPlayServices", "signIn"]);
+    assert.equal(thrownResponse.data.idToken, "token-1");
   });
 });
 

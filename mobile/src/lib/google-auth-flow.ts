@@ -215,3 +215,44 @@ export function reduceAndroidBrowser(
 
   return { phase: { kind: "returned", at: event.now }, effects: [{ type: "arm-grace" }] };
 }
+
+export type NativeGoogleSignInClient<T> = {
+  configure: (options: {
+    webClientId: string;
+    scopes: string[];
+    offlineAccess: boolean;
+  }) => void;
+  signOut: () => Promise<unknown>;
+  hasPlayServices: (options: { showPlayServicesUpdateDialog: boolean }) => Promise<unknown>;
+  signIn: () => Promise<T>;
+};
+
+/**
+ * Drops the account Play Services would reuse. A missing session or a thrown
+ * sign-out must not block the chooser or the app sign-out that follows.
+ */
+export async function clearNativeGoogleSession(signOut: () => Promise<unknown>): Promise<void> {
+  try {
+    await signOut().catch(() => {});
+  } catch {
+    // signOut can throw before it returns a promise when Play Services is missing.
+  }
+}
+
+/**
+ * Configure, clear the cached account, then open the chooser.
+ * signOut runs only after configure and always before signIn.
+ */
+export async function requestNativeGoogleSignIn<T>(
+  google: NativeGoogleSignInClient<T>,
+  webClientId: string,
+): Promise<T> {
+  google.configure({
+    webClientId,
+    scopes: ["email", "profile"],
+    offlineAccess: false,
+  });
+  await clearNativeGoogleSession(() => google.signOut());
+  await google.hasPlayServices({ showPlayServicesUpdateDialog: false });
+  return google.signIn();
+}
