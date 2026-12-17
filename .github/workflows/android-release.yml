@@ -70,6 +70,12 @@ jobs:
           fi
 
       - name: Require Supabase public env
+        env:
+          # Same Web client id as Supabase Auth → Google. Explicit secret wins, then the
+          # id already used to enable the Google provider. The value is not printed.
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID_SECRET: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: ${{ secrets.SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID }}
         run: |
           if [ -z "${EXPO_PUBLIC_SUPABASE_URL}" ] || [ -z "${EXPO_PUBLIC_SUPABASE_ANON_KEY}" ]; then
             echo "EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY is empty. The release bundle must inline them."
@@ -93,6 +99,37 @@ jobs:
           fi
           echo "Supabase host for Metro: ${EXPO_PUBLIC_SUPABASE_URL}"
           echo "Anon key length: ${#EXPO_PUBLIC_SUPABASE_ANON_KEY}"
+
+          google_web_client_id="${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID_SECRET:-}"
+          if [ -z "$google_web_client_id" ]; then
+            google_web_client_id="${GOOGLE_CLIENT_ID:-}"
+          fi
+          if [ -z "$google_web_client_id" ]; then
+            google_web_client_id="${SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID:-}"
+          fi
+          google_web_client_rejected=0
+          case "$google_web_client_id" in
+            *[!A-Za-z0-9._-]*)
+              echo "Google web client id contains unexpected characters. Native Android Google sign-in stays off for this build."
+              google_web_client_id=""
+              google_web_client_rejected=1
+              ;;
+          esac
+          if [ "$google_web_client_rejected" = "0" ]; then
+            case "$google_web_client_id" in
+              *.apps.googleusercontent.com)
+                printf '%s\n' "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${google_web_client_id}" >> mobile/.env
+                printf '%s\n' "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${google_web_client_id}" >> "$GITHUB_ENV"
+                echo "Google web client id length: ${#google_web_client_id}"
+                ;;
+              "")
+                echo "No Google web client id secret. Android Google login stays in the browser until EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID or GOOGLE_CLIENT_ID is set."
+                ;;
+              *)
+                echo "Google web client id does not end with .apps.googleusercontent.com. Native Android Google sign-in stays off for this build."
+                ;;
+            esac
+          fi
 
       - name: Install dependencies
         run: |
