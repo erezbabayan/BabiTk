@@ -5,7 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   I18nManager,
+  AppState,
   Linking,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -271,6 +273,27 @@ function MainAppInner({
     }, 1500);
     return () => clearTimeout(timer);
   }, [board.loading, board.inbox, board.todayTasks, board.notes]);
+  // Repaint the home-screen widget when the app opens (first boards load) and every
+  // time it returns to the foreground, even if the snapshot content is unchanged.
+  const widgetBoardsRef = useRef({ loading: board.loading, inbox: board.inbox, today: board.todayTasks, notes: board.notes });
+  widgetBoardsRef.current = { loading: board.loading, inbox: board.inbox, today: board.todayTasks, notes: board.notes };
+  const forceWidgetRepaint = useCallback(() => {
+    const current = widgetBoardsRef.current;
+    if (Platform.OS !== "android" || current.loading) return;
+    void syncWidgetBoards({ inbox: current.inbox, today: current.today, notes: current.notes }, { forceRepaint: true });
+  }, []);
+  const widgetBoardsLoaded = !board.loading;
+  useEffect(() => {
+    if (!widgetBoardsLoaded) return;
+    forceWidgetRepaint();
+  }, [widgetBoardsLoaded, forceWidgetRepaint]);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") forceWidgetRepaint();
+    });
+    return () => sub.remove();
+  }, [forceWidgetRepaint]);
   const [tagPickerItem, setTagPickerItem] = useState<MindtaskerItem | null>(null);
   const [tagDraft, setTagDraft] = useState<string[]>([]);
   const [deletedItem, setDeletedItem] = useState<MindtaskerItem | null>(null);

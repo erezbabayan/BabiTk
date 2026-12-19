@@ -78,6 +78,7 @@
       "expo-web-browser",
       "expo-secure-store",
       "./plugins/with-ltr-root",
+      "./plugins/with-widget-visible-initial-layout",
       [
         "react-native-android-widget",
         {

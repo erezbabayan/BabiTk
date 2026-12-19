@@ -31,18 +31,45 @@ async function redrawWidgets(): Promise<void> {
   });
 }
 
+export interface SyncWidgetOptions {
+  /**
+   * Redraw even when the snapshot content is unchanged. Used when the app opens or
+   * returns to the foreground: a widget placed while the app was closed may still
+   * show only its initial layout (e.g. WorkManager delayed by battery saver).
+   */
+  forceRepaint?: boolean;
+}
+
+const FOREGROUND_REPAINT_MIN_GAP_MS = 5_000;
+let lastForcedRepaintAt = 0;
+
+/** Pure decision (unit-tested): should this sync skip writing + redrawing? */
+export function shouldSkipWidgetSync(
+  previous: { updatedAt: number } | null,
+  next: { updatedAt: number },
+  sameContent: boolean,
+  forceRepaint: boolean,
+): boolean {
+  if (forceRepaint) return false;
+  return Boolean(sameContent && previous && next.updatedAt - previous.updatedAt < 10 * 60_000);
+}
+
 /** Called by the app after its boards load or change. Never throws. */
 export async function syncWidgetBoards(
   boards: Record<WidgetBoard, readonly WidgetSourceItem[]>,
+  options: SyncWidgetOptions = {},
 ): Promise<void> {
   if (Platform.OS !== "android") return;
   try {
+    const forceRepaint = options.forceRepaint === true;
+    if (forceRepaint && Date.now() - lastForcedRepaintAt < FOREGROUND_REPAINT_MIN_GAP_MS) return;
     const next = buildWidgetSnapshot(boards);
     const previous = await readWidgetSnapshot();
     // Skip identical content unless the old one is getting old (keeps "updated" fresh).
-    if (snapshotsEqualIgnoringTime(previous, next) && previous && next.updatedAt - previous.updatedAt < 10 * 60_000) {
+    if (shouldSkipWidgetSync(previous, next, snapshotsEqualIgnoringTime(previous, next), forceRepaint)) {
       return;
     }
+    if (forceRepaint) lastForcedRepaintAt = Date.now();
     await writeWidgetSnapshot(next);
     await redrawWidgets();
   } catch {
