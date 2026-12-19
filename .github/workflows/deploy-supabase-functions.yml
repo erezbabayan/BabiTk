@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/**"
+      # Migration-only merges (e.g. #285) must also run db push.
+      - "supabase/migrations/**"
       - "shared/ingest/**"
       - "supabase/config.toml"
       - ".github/workflows/deploy-supabase-functions.yml"
