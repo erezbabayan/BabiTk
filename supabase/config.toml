@@ -91,3 +91,8 @@ verify_jwt = false
 # so the handler can check BABI_ADMIN_READ_KEY. Read-only, whitelisted fields.
 [functions.admin-read]
 verify_jwt = false
+
+# Read-only Personal Access Token API (Bearer PAT, not a Supabase user JWT).
+# verify_jwt must stay false so the handler can authenticate babitk_ro_ tokens via SHA-256 hash.
+[functions.items-read-api]
+verify_jwt = false

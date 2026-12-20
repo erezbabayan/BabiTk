@@ -2,6 +2,11 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+import {
+  handlePatManagementAction,
+  type PatManagementStore,
+  type PersonalAccessTokenMetadata,
+} from "../_shared/personal-access-tokens.ts";
 import { noteTkActivity } from "../_shared/tk-activity.ts";
 
 /**
@@ -41,7 +46,13 @@ Deno.serve(async (req) => {
   const userId = userData?.user?.id;
   if (userError || !userId) return json({ ok: false, error: "unauthorized" }, 401);
 
-  const body = (await req.json().catch(() => ({}))) as { action?: unknown };
+  const body = (await req.json().catch(() => ({}))) as {
+    action?: unknown;
+    name?: unknown;
+    expires_in_days?: unknown;
+    expires_at?: unknown;
+    token_id?: unknown;
+  };
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -87,6 +98,71 @@ Deno.serve(async (req) => {
     if (error) return json({ ok: false, error: "delete_failed" }, 500);
     noteTkActivity(userId, "account_action");
     return json({ ok: true });
+  }
+
+  if (
+    body.action === "pat_list" ||
+    body.action === "pat_create" ||
+    body.action === "pat_revoke"
+  ) {
+    const patStore: PatManagementStore = {
+      async listTokens(uid) {
+        const { data, error } = await admin
+          .from("personal_access_tokens")
+          .select("id, name, token_prefix, scope, created_at, expires_at, last_used_at, revoked_at")
+          .eq("user_id", uid)
+          .order("created_at", { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []) as PersonalAccessTokenMetadata[];
+      },
+      async countActiveTokens(uid, nowIso) {
+        const { count, error } = await admin
+          .from("personal_access_tokens")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", uid)
+          .is("revoked_at", null)
+          .or(`expires_at.is.null,expires_at.gt.${nowIso}`);
+        if (error) throw new Error(error.message);
+        return count ?? 0;
+      },
+      async insertToken(input) {
+        const { data, error } = await admin
+          .from("personal_access_tokens")
+          .insert({
+            user_id: input.userId,
+            name: input.name,
+            token_prefix: input.tokenPrefix,
+            token_hash: input.tokenHash,
+            scope: input.scope,
+            expires_at: input.expiresAt,
+          })
+          .select("id, name, token_prefix, scope, created_at, expires_at, last_used_at, revoked_at")
+          .single();
+        if (error) throw new Error(error.message);
+        return data as PersonalAccessTokenMetadata;
+      },
+      async revokeToken(uid, tokenId, revokedAt) {
+        const { data, error } = await admin
+          .from("personal_access_tokens")
+          .update({ revoked_at: revokedAt })
+          .eq("id", tokenId)
+          .eq("user_id", uid)
+          .is("revoked_at", null)
+          .select("id");
+        if (error) throw new Error(error.message);
+        return Array.isArray(data) && data.length > 0;
+      },
+    };
+
+    try {
+      const result = await handlePatManagementAction(userId, body, patStore);
+      if (result) {
+        noteTkActivity(userId, "account_action");
+        return json(result.body, result.status);
+      }
+    } catch {
+      return json({ ok: false, error: "server" }, 500);
+    }
   }
 
   return json({ ok: false, error: "bad_action" }, 400);
