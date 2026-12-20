@@ -11,6 +11,7 @@ import { TagSettings } from "./TagSettings";
 import { TextCaptureSettings } from "./TextCaptureSettings";
 import { TrashSettings } from "./TrashSettings";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { ApiTokensSettings } from "./ApiTokensSettings";
 import { BabiSnapSettings } from "./BabiSnapSettings";
 import { UserSettings } from "./UserSettings";
 import { VoiceRecordingSettings } from "./VoiceRecordingSettings";
@@ -25,6 +26,7 @@ export type SettingsSection =
   | "whatsapp"
   | "voice"
   | "babisnap"
+  | "api_tokens"
   | "notebook"
   | "text"
   | "calendar"
@@ -56,6 +58,7 @@ export const SETTINGS_MENU_ITEMS: { id: SettingsSection; label: string }[] = [
   { id: "whatsapp", label: "💬 וואטסאפ — חיבור" },
   { id: "voice", label: "🎙 הקלטה קולית" },
   { id: "babisnap", label: "BabiSnap" },
+  { id: "api_tokens", label: "🔑 גישת API (קריאה בלבד)" },
   { id: "notebook", label: "📷 סריקת מחברת" },
   { id: "text", label: "✏️ קליטת טקסט" },
   { id: "calendar", label: "📅 יומן BabiTk" },
@@ -218,6 +221,13 @@ export function SettingsPanel({
             <BabiSnapSettings />
           ) : (
             <OfflineNotice>חיבור BabiSnap דורש חשבון ענן.</OfflineNotice>
+          )
+        ) : null}
+        {section === "api_tokens" ? (
+          cloudBackend ? (
+            <ApiTokensSettings />
+          ) : (
+            <OfflineNotice>ניהול טוקנים לגישת API דורש חשבון ענן.</OfflineNotice>
           )
         ) : null}
         {section === "notebook" ? <NotebookScanSettings summary={summary} /> : null}
