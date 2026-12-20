@@ -386,3 +386,134 @@ describe("BabiTk task calendar", () => {
     assert.doesNotMatch(calendarDayDotClass(true), /bg-red-500/);
   });
 });
+
+function jerusalemClock(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jerusalem",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+}
+
+describe("calendar 09:00 stays 09:00 (never 01:00)", () => {
+  it("does not read a bare number in the text as a clock", () => {
+    for (const title of [
+      "לקנות 1 לחם",
+      "רופא חדר 1",
+      "שיעור 1",
+      "לקנות 1.5 קילו קמח",
+      "פגישה עם 3 אנשים",
+    ]) {
+      const iso = calendarItemDueIso(
+        item({ title, due_date: "2026-12-21T07:00:00.000Z" }),
+      );
+      assert.ok(iso, title);
+      assert.equal(jerusalemClock(iso), "09:00", title);
+    }
+  });
+
+  it("still uses an explicit clock written in the text", () => {
+    const iso = calendarItemDueIso(
+      item({
+        title: "להתקשר לדני",
+        content: "מחר בשעה 1",
+        due_date: "2026-12-21T07:00:00.000Z",
+      }),
+    );
+    assert.ok(iso);
+    assert.equal(jerusalemClock(iso), "01:00");
+  });
+
+  it("keeps a manually set 09:00 even if the text has a clock", () => {
+    const iso = calendarItemDueIso(
+      item({
+        title: "תור",
+        content: "בשעה 14:00",
+        due_date: "2026-12-21T07:00:00.000Z",
+        metadata: { reminder_manual: true },
+      }),
+    );
+    assert.ok(iso);
+    assert.equal(jerusalemClock(iso), "09:00");
+  });
+
+  it("shows one-off 09:00 items at 09:00 in winter and summer", () => {
+    const grouped = groupCalendarTasksByDay(
+      [
+        item({ id: "w", title: "חורף", due_date: "2026-12-21T09:00:00+02:00" }),
+        item({ id: "s", title: "קיץ", due_date: "2026-07-01T09:00:00+03:00" }),
+      ],
+      { fromYmd: "2026-06-01", toYmd: "2026-12-31" },
+    );
+    assert.equal(jerusalemClock(grouped.get("2026-12-21")![0]!.dueIso), "09:00");
+    assert.equal(jerusalemClock(grouped.get("2026-07-01")![0]!.dueIso), "09:00");
+  });
+
+  it("keeps recurring 09:00 occurrences at 09:00 across DST changes", () => {
+    // Israel DST ends 2026-10-25 and starts 2026-03-27.
+    const grouped = groupCalendarTasksByDay(
+      [
+        item({
+          id: "daily",
+          title: "יומי",
+          due_date: "2026-07-01T06:00:00.000Z",
+          metadata: { reminder_recurrence: "daily" },
+        }),
+        item({
+          id: "weekdays",
+          title: "ימי חול",
+          due_date: "2026-10-20T09:00:00+03:00",
+          metadata: { reminder_recurrence: "weekdays" },
+        }),
+        item({
+          id: "weekly",
+          title: "שבועי",
+          due_date: "2026-03-20T09:00:00+02:00",
+          metadata: { reminder_recurrence: "weekly" },
+        }),
+        item({
+          id: "bare",
+          title: "לקנות 1 לחם",
+          due_date: "2026-12-01T07:00:00.000Z",
+          metadata: { reminder_recurrence: "daily" },
+        }),
+      ],
+      { fromYmd: "2026-03-01", toYmd: "2026-12-31" },
+    );
+    let checked = 0;
+    for (const [ymd, list] of grouped) {
+      for (const entry of list) {
+        assert.equal(
+          jerusalemClock(entry.dueIso),
+          "09:00",
+          `${entry.item.id} on ${ymd}`,
+        );
+        assert.equal(taskCalendarDayKey(entry.dueIso), ymd);
+        checked += 1;
+      }
+    }
+    assert.ok(checked > 300);
+    // Occurrences on both sides of each transition.
+    for (const ymd of ["2026-10-24", "2026-10-25", "2026-03-26", "2026-03-27"]) {
+      assert.ok(grouped.get(ymd)?.some((e) => e.item.id === "daily"), ymd);
+    }
+  });
+
+  it("keeps recurring search hits at 09:00 across DST", () => {
+    const hits = calendarSearchHitsFromItems(
+      [
+        item({
+          id: "daily",
+          title: "יומי",
+          due_date: "2026-07-01T06:00:00.000Z",
+          metadata: { reminder_recurrence: "daily" },
+        }),
+      ],
+      "2026-12-20",
+    );
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0]!.ymd, "2026-12-20");
+    assert.equal(jerusalemClock(hits[0]!.dueIso), "09:00");
+  });
+});
