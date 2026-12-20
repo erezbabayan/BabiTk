@@ -167,6 +167,11 @@ function explicitMatchToIso(
   return zonedLocalToIso({ year, month, day, hour, minute, second: 0 }, timezone);
 }
 
+/** Digits with no clock marker (no ב/בשעה prefix, no HH:MM, no day-part). */
+function isBareNumberMention(raw: string): boolean {
+  return /^\d{1,2}$/u.test(raw.trim());
+}
+
 /** If stored due is the default 09:00 but the text has a real clock, use that clock. */
 export function applyTextClockToIso(
   storedIso: string,
@@ -175,6 +180,8 @@ export function applyTextClockToIso(
 ): string {
   const clock = extractTimeOfDay(textWithoutExplicitDates(text));
   if (!isConcreteClockMention(clock) || !clock) return storedIso;
+  // A bare number ("לקנות 1 לחם", "חדר 1", "1.5 קילו") is a quantity, not a clock.
+  if (isBareNumberMention(clock.raw)) return storedIso;
   const stored = new Date(storedIso);
   if (Number.isNaN(stored.getTime())) return storedIso;
   const storedParts = getZonedParts(stored, timezone);

@@ -1,4 +1,5 @@
 import { applyTextClockToIso } from "../../../shared/ingest/hebrewDates";
+import { getZonedParts, zonedLocalToIso } from "../../../shared/ingest/timezone";
 import type { MindtaskerItem } from "./supabase";
 
 export const TASK_CALENDAR_TZ = "Asia/Jerusalem";
@@ -157,6 +158,15 @@ export function calendarItemDueIso(
     (typeof item.due_date === "string" && item.due_date.length > 0 ? item.due_date : null) ||
     analysisScheduleIso(item.metadata);
   if (!source || Number.isNaN(Date.parse(source))) return null;
+  // A due the user set by hand is authoritative, same as effectiveTaskDueDate.
+  const meta = item.metadata;
+  if (
+    meta &&
+    typeof meta === "object" &&
+    (meta as Record<string, unknown>).reminder_manual === true
+  ) {
+    return source;
+  }
   return applyTextClockToIso(source, `${item.title} ${item.content}`.trim());
 }
 
@@ -508,7 +518,22 @@ function dueIsoOnYmd(seedIso: string, targetYmd: string): string {
   if (!Number.isFinite(seedMs) || !Number.isFinite(seedNoon) || !Number.isFinite(targetNoon)) {
     return seedIso;
   }
-  return new Date(seedMs + (targetNoon - seedNoon)).toISOString();
+  // Keep the Jerusalem wall-clock time; adding whole UTC days drifts by an
+  // hour across daylight-saving changes (09:00 summer -> 08:00 winter).
+  const parts = getZonedParts(new Date(seedMs), TASK_CALENDAR_TZ);
+  const [year, month, day] = targetYmd.split("-").map(Number);
+  if (!year || !month || !day) return seedIso;
+  return zonedLocalToIso(
+    {
+      year,
+      month,
+      day,
+      hour: parts.hour % 24,
+      minute: parts.minute,
+      second: parts.second,
+    },
+    TASK_CALENDAR_TZ,
+  );
 }
 
 export function groupCalendarTasksByDay(
