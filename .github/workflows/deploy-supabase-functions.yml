@@ -202,6 +202,7 @@ jobs:
           supabase functions deploy github-oidc-mint --project-ref "$PROJECT_REF" --import-map "$IMPORT_MAP" --no-verify-jwt --yes
           supabase functions deploy google-calendar --project-ref "$PROJECT_REF" --import-map "$IMPORT_MAP" --no-verify-jwt --yes
           supabase functions deploy google-login --project-ref "$PROJECT_REF" --import-map "$IMPORT_MAP" --no-verify-jwt --yes
+          supabase functions deploy resolve-login-email --project-ref "$PROJECT_REF" --import-map "$IMPORT_MAP" --no-verify-jwt --yes
           supabase secrets set --yes --project-ref "$PROJECT_REF" \
             "GITHUB_OIDC_DEPLOY_TOKEN=${SUPABASE_ACCESS_TOKEN}" \
             "BABITK_MANAGEMENT_TOKEN=${SUPABASE_ACCESS_TOKEN}" >/dev/null
