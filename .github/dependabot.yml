@@ -19,6 +19,12 @@ updates:
         applies-to: version-updates
         update-types: ["minor", "patch"]
         patterns: ["*"]
+      # Bundle security fixes across root/backend/web/mobile into one PR
+      # instead of one PR per advisory. Majors stay separate for review.
+      security-minor-patch-fixes:
+        applies-to: security-updates
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
     ignore:
       # update-types apply to version updates. Security updates still open.
       - dependency-name: "*"
