@@ -11,14 +11,18 @@ export async function resolveLoginEmail(identifier: string): Promise<string> {
   }
 
   const supabase = requireSupabase();
-  const { data, error } = await supabase.rpc("resolve_login_email", {
-    identifier: normalized,
+  const { data, error } = await supabase.functions.invoke("resolve-login-email", {
+    body: { identifier: normalized },
   });
   if (error) {
     throw new Error("לא ניתן לאמת את שם המשתמש. נסו שוב או השתמשו באימייל.");
   }
-  if (typeof data === "string" && looksLikeEmail(data)) {
-    return data.trim().toLowerCase();
+  const email =
+    data && typeof data === "object" && typeof (data as { email?: unknown }).email === "string"
+      ? (data as { email: string }).email
+      : null;
+  if (email && looksLikeEmail(email)) {
+    return email.trim().toLowerCase();
   }
   throw new Error("שם משתמש או סיסמה שגויים");
 }

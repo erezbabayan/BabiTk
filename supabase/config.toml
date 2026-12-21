@@ -96,3 +96,9 @@ verify_jwt = false
 # verify_jwt must stay false so the handler can authenticate babitk_ro_ tokens via SHA-256 hash.
 [functions.items-read-api]
 verify_jwt = false
+
+# Username login lookup: called by unauthenticated web/mobile clients before sign-in.
+# verify_jwt must stay false; the function enforces IP/network throttling and invokes
+# public.resolve_login_email server-side using service_role.
+[functions.resolve-login-email]
+verify_jwt = false
