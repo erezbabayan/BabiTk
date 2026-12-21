@@ -64,18 +64,28 @@ describe("reminder notification categories", () => {
     }
   });
 
-  it("only «בוצע» stays in the background; snooze still opens the app", () => {
-    // «בוצע» is a single PATCH plus a delayed safety notice (reminder-done-fallback).
-    // Snooze is still a read-then-write, so it keeps opening the app (#243).
-    const done = REMINDER_CATEGORY_BUTTONS[REMINDER_CATEGORY_TASK]?.find((b) => b.identifier === REMINDER_ACTION_DONE);
-    assert.equal(done?.opensAppToForeground, false);
-    for (const button of REMINDER_CATEGORY_BUTTONS[REMINDER_CATEGORY_TASK] ?? []) {
-      if (button.identifier === REMINDER_ACTION_DONE) continue;
-      assert.equal(button.opensAppToForeground, true, button.identifier);
+  it("every button (בוצע / עוד שעה / מחר 09:00) runs in the background without opening the app", () => {
+    // Each tap is persisted and retried until the server confirms
+    // (reminder-done-queue.ts / reminder-snooze-queue.ts), so none needs the app open.
+    for (const id of [REMINDER_CATEGORY_TASK, REMINDER_CATEGORY_NOTE]) {
+      for (const button of REMINDER_CATEGORY_BUTTONS[id] ?? []) {
+        assert.equal(button.opensAppToForeground, false, `${id}/${button.identifier}`);
+      }
     }
-    for (const button of REMINDER_CATEGORY_BUTTONS[REMINDER_CATEGORY_NOTE] ?? []) {
-      assert.equal(button.opensAppToForeground, true, button.identifier);
+  });
+
+  it("every button identifier routes to its own action; a body tap opens the item", () => {
+    const expected: Record<string, string> = {
+      [REMINDER_ACTION_DONE]: "done",
+      [REMINDER_ACTION_SNOOZE_HOUR]: "hour",
+      [REMINDER_ACTION_SNOOZE_TOMORROW]: "tomorrow",
+    };
+    for (const id of [REMINDER_CATEGORY_TASK, REMINDER_CATEGORY_NOTE]) {
+      for (const button of REMINDER_CATEGORY_BUTTONS[id] ?? []) {
+        assert.equal(parseReminderAction(button.identifier), expected[button.identifier], button.identifier);
+      }
     }
+    assert.equal(parseReminderAction(DEFAULT_NOTIFICATION_ACTION), "open");
   });
 
   it("done is a single conditional update with the board's complete patch", () => {
@@ -214,6 +224,17 @@ describe("reminder action patches", () => {
     );
     assert.equal(patch?.metadata?.reminder_recurrence, "daily");
     assert.equal(Date.parse(patch?.due_date ?? ""), Date.parse("2026-11-13T07:00:00.000Z"));
+  });
+
+  it("a retried snooze keeps the target fixed at tap time", () => {
+    const tapped = new Date("2026-11-12T20:00:00.000Z"); // 22:00 IL
+    const target = reminderSnoozeDueAt("tomorrow", tapped);
+    const later = new Date("2026-11-13T09:00:00.000Z"); // next day: recomputing would give 14 Nov
+    const patch = buildReminderActionPatch(task(), "tomorrow", later, target);
+    assert.equal(Date.parse(patch?.due_date ?? ""), Date.parse("2026-11-13T07:00:00.000Z"));
+    const hourTarget = reminderSnoozeDueAt("hour", tapped);
+    const hourPatch = buildReminderActionPatch(task(), "hour", later, hourTarget);
+    assert.equal(Date.parse(hourPatch?.due_date ?? ""), Date.parse("2026-11-12T21:00:00.000Z"));
   });
 
   it("notes can be snoozed too", () => {
