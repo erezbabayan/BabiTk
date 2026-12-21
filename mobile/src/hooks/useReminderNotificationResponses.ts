@@ -4,6 +4,7 @@ import * as Notifications from "expo-notifications";
 
 import {
   flushPendingReminderDones,
+  flushPendingReminderSnoozes,
   handleReminderActionResponse,
 } from "../lib/reminder-notification-handler";
 import { parseReminderAction, reminderItemIdFromContent } from "../lib/reminder-notification-actions";
@@ -41,7 +42,7 @@ export function useReminderNotificationResponses(
         return;
       }
       if (action) {
-        // Buttons now open the app; drop the stored response so a remount does not replay it.
+        // Drop the stored response so a remount does not replay it.
         void handleReminderActionResponse(response).finally(() => {
           void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
         });
@@ -53,8 +54,12 @@ export function useReminderNotificationResponses(
       .catch(() => undefined);
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
     void flushPendingReminderDones().catch(() => undefined);
+    void flushPendingReminderSnoozes().catch(() => undefined);
     const appStateSub = AppState.addEventListener("change", (state) => {
-      if (state === "active") void flushPendingReminderDones().catch(() => undefined);
+      if (state === "active") {
+        void flushPendingReminderDones().catch(() => undefined);
+        void flushPendingReminderSnoozes().catch(() => undefined);
+      }
     });
     return () => {
       cancelled = true;

@@ -7,7 +7,11 @@
  * confirms. The failure notice is shown only from a live process after a read
  * proves the item is still open — never pre-scheduled in the OS, which fired
  * falsely when Android froze the process after a successful write (9 Dec).
- * Snooze buttons still open the app (read-then-write).
+ * Snooze buttons («עוד שעה» / «מחר 09:00») also stay in the background: the tap
+ * is persisted as a pending snooze (reminder-snooze-queue.ts) with its target
+ * time fixed at tap time, written at once, and retried on the next JS wake until
+ * the server confirms. Before, they opened the app and a snooze that ran before
+ * the session was ready (or was cut off) was dropped silently.
  * The live-app listener and the headless task share `handled`. Defined at
  * module scope so a killed-app run registers the task. Writes use the signed-in
  * Supabase client (RLS: own rows only).
@@ -46,6 +50,17 @@ import {
   type DoneLogEntry,
   type PendingDone,
 } from "./reminder-done-queue";
+import {
+  attemptPendingSnooze,
+  bumpPendingSnooze,
+  isPendingSnoozeStale,
+  parsePendingSnoozes,
+  PENDING_SNOOZE_STORAGE_KEY,
+  removePendingSnooze,
+  upsertPendingSnooze,
+  type PendingSnooze,
+  type SnoozeWriteResult,
+} from "./reminder-snooze-queue";
 import { isWidgetRefreshPushPayload } from "../widget/widget-push";
 import { ANDROID_REMINDER_CHANNEL_ID, ensureAndroidReminderChannel } from "./local-notifications";
 import {
@@ -64,6 +79,7 @@ import {
   parseReminderAction,
   REMINDER_CATEGORY_BUTTONS,
   reminderItemIdFromContent,
+  reminderSnoozeDueAt,
   type ReminderActionItem,
 } from "./reminder-notification-actions";
 
@@ -94,17 +110,16 @@ export async function registerReminderNotificationCategories(): Promise<void> {
 async function applyReminderAction(
   itemId: string,
   action: "done" | "hour" | "tomorrow",
+  snoozeDueAt?: string,
 ): Promise<boolean> {
-  // «בוצע» with no usable session must surface as a failure (notice), not a silent no-op.
+  // No usable session is a failure to retry (pending queue), never a silent no-op.
   if (!isSupabaseConfigured) {
-    if (action === "done") throw new Error("reminder_done_not_configured");
-    return false;
+    throw new Error(action === "done" ? "reminder_done_not_configured" : "reminder_snooze_not_configured");
   }
   const supabase = requireSupabase();
   const { data: session } = await supabase.auth.getSession();
   if (!session.session) {
-    if (action === "done") throw new Error("reminder_done_no_session");
-    return false;
+    throw new Error(action === "done" ? "reminder_done_no_session" : "reminder_snooze_no_session");
   }
   if (action === "done") {
     const { data: updated, error: doneError } = await supabase
@@ -125,7 +140,7 @@ async function applyReminderAction(
     .maybeSingle();
   if (error) throw error;
   if (!data) return false;
-  const patch = buildReminderActionPatch(data as ReminderActionItem, action, new Date());
+  const patch = buildReminderActionPatch(data as ReminderActionItem, action, new Date(), snoozeDueAt);
   if (!patch) return false;
   const { error: updateError } = await supabase
     .from("mindtasker_items")
@@ -280,6 +295,66 @@ async function runPendingDone(entry: PendingDone, start: () => Promise<AttemptRe
 
 let flushing: Promise<void> | null = null;
 
+const pendingSnoozeSerial = createSerialQueue();
+
+async function loadPendingSnoozes(): Promise<PendingSnooze[]> {
+  return parsePendingSnoozes(await AsyncStorage.getItem(PENDING_SNOOZE_STORAGE_KEY));
+}
+
+function mutatePendingSnoozes(
+  change: (list: PendingSnooze[]) => PendingSnooze[],
+): Promise<void> {
+  return pendingSnoozeSerial(async () => {
+    const next = change(await loadPendingSnoozes());
+    await AsyncStorage.setItem(PENDING_SNOOZE_STORAGE_KEY, JSON.stringify(next));
+  });
+}
+
+async function writePendingSnooze(entry: PendingSnooze): Promise<SnoozeWriteResult> {
+  const applied = await withDeadline(
+    applyReminderAction(entry.itemId, entry.kind, entry.dueAt),
+    REMINDER_DONE_WRITE_TIMEOUT_MS,
+  );
+  return applied ? "applied" : "no_change";
+}
+
+async function runPendingSnooze(entry: PendingSnooze): Promise<void> {
+  const result = await attemptPendingSnooze(entry, {
+    write: writePendingSnooze,
+    log: (event) => logDone(entry.itemId, event),
+  });
+  await mutatePendingSnoozes((list) =>
+    result === "settled" ? removePendingSnooze(list, entry) : bumpPendingSnooze(list, entry),
+  ).catch(() => undefined);
+}
+
+let flushingSnoozes: Promise<void> | null = null;
+
+/** Retry every stored snooze tap the server has not confirmed yet. */
+export function flushPendingReminderSnoozes(): Promise<void> {
+  if (Platform.OS === "web") return Promise.resolve();
+  if (!flushingSnoozes) {
+    flushingSnoozes = (async () => {
+      let list: PendingSnooze[];
+      try {
+        list = await pendingSnoozeSerial(loadPendingSnoozes);
+      } catch {
+        return;
+      }
+      for (const entry of list) {
+        if (isPendingSnoozeStale(entry, Date.now())) {
+          await mutatePendingSnoozes((l) => removePendingSnooze(l, entry)).catch(() => undefined);
+          continue;
+        }
+        await runPendingSnooze(entry).catch(() => undefined);
+      }
+    })().finally(() => {
+      flushingSnoozes = null;
+    });
+  }
+  return flushingSnoozes;
+}
+
 /**
  * Retry every stored «בוצע» the server has not confirmed yet. Runs on app start,
  * when the app comes back, and on every background wake (widget push, reminder).
@@ -362,18 +437,19 @@ export async function handleReminderActionResponse(
     }
     return true;
   }
-  // Snooze buttons open the app; dismiss right away so the tap feels done.
+  // Snooze: save the tap (with its target time) first, dismiss, then write.
+  // If Android freezes us before the write lands, the saved entry is retried.
+  const tappedAt = Date.now();
+  const entry: PendingSnooze = {
+    itemId,
+    kind: action,
+    dueAt: reminderSnoozeDueAt(action, new Date(tappedAt)),
+    tappedAt,
+    attempts: 0,
+  };
+  await mutatePendingSnoozes((list) => upsertPendingSnooze(list, entry)).catch(() => undefined);
   await dismissReminder();
-  try {
-    const applied = await applyReminderAction(itemId, action);
-    if (!applied) console.warn("[reminder-action] no change:", action);
-  } catch (error) {
-    handled.delete(key);
-    console.warn(
-      "[reminder-action] failed:",
-      error instanceof Error ? error.message : "unknown",
-    );
-  }
+  await runPendingSnooze(entry);
   return true;
 }
 
@@ -429,6 +505,7 @@ if (Platform.OS !== "web" && !TaskManager.isTaskDefined(REMINDER_ACTION_TASK)) {
           // Best-effort: the widget keeps its last snapshot.
         }
         await flushPendingReminderDones().catch(() => undefined);
+      await flushPendingReminderSnoozes().catch(() => undefined);
         return;
       }
       try {
@@ -440,6 +517,7 @@ if (Platform.OS !== "web" && !TaskManager.isTaskDefined(REMINDER_ACTION_TASK)) {
         );
       }
       await flushPendingReminderDones().catch(() => undefined);
+      await flushPendingReminderSnoozes().catch(() => undefined);
     },
   );
 }

@@ -32,9 +32,10 @@ export type ReminderActionButton = {
   identifier: string;
   buttonTitle: string;
   /**
-   * «בוצע» is false: the write is one short PATCH plus a delayed safety
-   * notification if it does not confirm (see reminder-done-fallback.ts).
-   * Snooze stays true — it still does a read-then-write, the #243 cut-off risk.
+   * All false: every button runs in the background without opening the app.
+   * «בוצע» is persisted and retried until confirmed (reminder-done-queue.ts);
+   * the snoozes are persisted and retried the same way (reminder-snooze-queue.ts),
+   * so a write cut off by Android freezing the process is not lost (#243).
    */
   opensAppToForeground: boolean;
 };
@@ -47,12 +48,12 @@ const DONE_BUTTON: ReminderActionButton = {
 const HOUR_BUTTON: ReminderActionButton = {
   identifier: REMINDER_ACTION_SNOOZE_HOUR,
   buttonTitle: "עוד שעה",
-  opensAppToForeground: true,
+  opensAppToForeground: false,
 };
 const TOMORROW_BUTTON: ReminderActionButton = {
   identifier: REMINDER_ACTION_SNOOZE_TOMORROW,
   buttonTitle: "מחר 09:00",
-  opensAppToForeground: true,
+  opensAppToForeground: false,
 };
 
 /** Android shows at most three buttons. Notes cannot be "done", so they get the two snoozes. */
@@ -160,6 +161,8 @@ export function buildReminderActionPatch(
   item: ReminderActionItem,
   action: Exclude<ReminderNotificationAction, "open">,
   now: Date,
+  /** Snooze target fixed at tap time (a retried snooze keeps the time the user asked for). */
+  snoozeDueAt?: string,
 ): ReminderActionPatch | null {
   if (item.deleted_at) return null;
   if (!(REMINDER_ACTIONABLE_STATUSES as readonly string[]).includes(item.status)) return null;
@@ -168,7 +171,7 @@ export function buildReminderActionPatch(
     if (!item.is_actionable) return null;
     return buildReminderDonePatch(now);
   }
-  const dueAt = reminderSnoozeDueAt(action, now);
+  const dueAt = snoozeDueAt ?? reminderSnoozeDueAt(action, now);
   const reminder = buildManualReminderPatch(
     {
       title: item.title,
