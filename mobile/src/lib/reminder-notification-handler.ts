@@ -472,6 +472,9 @@ function isNotificationResponse(value: unknown): value is Notifications.Notifica
 export async function presentHeadlessReminder(payload: unknown): Promise<boolean> {
   const reminder = headlessReminderFromTaskPayload(payload);
   if (!reminder) return false;
+  // Make sure the stored button categories are this build's (snoozes stay in the
+  // background) before the notification and its button PendingIntents are built.
+  await registerReminderNotificationCategories().catch(() => undefined);
   if (Platform.OS === "android") await ensureAndroidReminderChannel();
   await Notifications.scheduleNotificationAsync({
     identifier: reminder.identifier,
