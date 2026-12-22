@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -16,7 +15,8 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const require = createRequire(import.meta.url);
-const plugin = require(path.join(root, "mobile/plugins/with-reminder-background-actions.js")) as { SOURCE: string };
+// Read as text: backend CI does not install mobile dependencies (expo/config-plugins).
+const plugin = { SOURCE: readFileSync(path.join(root, "mobile/plugins/with-reminder-background-actions.js"), "utf8") };
 
 describe("native reminder categories (written at every process start)", () => {
   it("the plugin is enabled in app.json", () => {
