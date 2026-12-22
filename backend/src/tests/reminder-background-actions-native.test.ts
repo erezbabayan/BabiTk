@@ -14,7 +14,6 @@ import {
 } from "../../../mobile/src/lib/reminder-notification-actions.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const require = createRequire(import.meta.url);
 // Read as text: backend CI does not install mobile dependencies (expo/config-plugins).
 const plugin = { SOURCE: readFileSync(path.join(root, "mobile/plugins/with-reminder-background-actions.js"), "utf8") };
 
