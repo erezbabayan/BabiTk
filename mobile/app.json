@@ -79,6 +79,7 @@
       "expo-secure-store",
       "./plugins/with-ltr-root",
       "./plugins/with-widget-visible-initial-layout",
+      "./plugins/with-reminder-background-actions",
       [
         "react-native-android-widget",
         {
