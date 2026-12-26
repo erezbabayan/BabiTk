@@ -1,8 +1,5 @@
 name: Monthly encrypted DB backup
 
-# DISABLED until secrets exist. To enable:
-#   1. Add repo secrets SUPABASE_DB_PASSWORD and BACKUP_PASSPHRASE (long random string, store it in a password manager too).
-#   2. Uncomment the schedule below.
 # Output: a gpg (AES256, symmetric) encrypted pg_dump uploaded as a workflow artifact (90-day retention).
 # Free: runs on GitHub-hosted runners, artifact storage is within the free quota.
 on:
