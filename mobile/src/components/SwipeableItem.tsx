@@ -1,4 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useBoardDragOptional } from "./BoardDrag";
+import { MOBILE_DRAG_LONG_PRESS_MS } from "../lib/mobile-drag";
 import { stablePropsEqual, useStableHandlers } from "../lib/stable-props";
 import { StyleSheet, Text, Vibration, View } from "react-native";
 import { Gesture, GestureDetector, Swipeable, TouchableOpacity } from "react-native-gesture-handler";
@@ -77,6 +79,11 @@ interface SwipeableItemProps {
   selecting?: boolean;
   selected?: boolean;
   onToggleSelect?: () => void;
+  /** Board lists / calendar: long-press may lift the card into a drag (Phase 4). */
+  dragEnabled?: boolean;
+  /** Calendar view: the day this task is listed under. */
+  dragOccurrenceYmd?: string | null;
+  dragCalendar?: boolean;
 }
 
 function renderActionSlot(action: SwipeSideAction, width: number, compact = false) {
@@ -111,6 +118,9 @@ function SwipeableItemComponent({
   selecting = false,
   selected = false,
   onToggleSelect,
+  dragEnabled = false,
+  dragOccurrenceYmd = null,
+  dragCalendar = false,
 }: SwipeableItemProps) {
   const swipeRef = useRef<Swipeable>(null);
   const [pressed, setPressed] = useState(false);
@@ -173,16 +183,66 @@ function SwipeableItemComponent({
     [],
   );
 
+  const drag = useBoardDragOptional();
+  const cardRef = useRef<View>(null);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+  const dragSourceRef = useRef({ item, dragOccurrenceYmd, dragCalendar });
+  dragSourceRef.current = { item, dragOccurrenceYmd, dragCalendar };
+  const useDragGesture =
+    Boolean(drag) && dragEnabled && Boolean(onLongPressMove) && !selecting;
+
+  const dragHandlers = useMemo(() => {
+    const start = (x: number, y: number) => {
+      const ctx = dragRef.current;
+      if (!ctx) return;
+      longPressFiredRef.current = true;
+      const source = dragSourceRef.current;
+      ctx.begin(
+        { item: source.item, occurrenceYmd: source.dragOccurrenceYmd, calendar: source.dragCalendar },
+        x,
+        y,
+        null,
+      );
+    };
+    const update = (x: number, y: number) => dragRef.current?.move(x, y);
+    const finish = (x: number, y: number, cancelled: boolean) =>
+      dragRef.current?.end(x, y, cancelled);
+    return { start, update, finish };
+  }, []);
+
+  const dragGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activateAfterLongPress(MOBILE_DRAG_LONG_PRESS_MS)
+        .maxPointers(1)
+        .enabled(useDragGesture)
+        .onStart((event) => {
+          runOnJS(dragHandlers.start)(event.absoluteX, event.absoluteY);
+        })
+        .onUpdate((event) => {
+          runOnJS(dragHandlers.update)(event.absoluteX, event.absoluteY);
+        })
+        .onEnd((event, success) => {
+          runOnJS(dragHandlers.finish)(event.absoluteX, event.absoluteY, !success);
+        })
+        .onFinalize((event, success) => {
+          // onEnd is not called when the gesture is cancelled by the system.
+          if (!success) runOnJS(dragHandlers.finish)(event.absoluteX, event.absoluteY, true);
+        }),
+    [useDragGesture, dragHandlers],
+  );
+
   const longPressGesture = useMemo(
     () =>
       Gesture.LongPress()
         .minDuration(LONG_PRESS_MS)
         .maxDistance(LONG_PRESS_MOVE_SLOP)
-        .enabled(Boolean(longPressHandler) && !selecting)
+        .enabled(Boolean(longPressHandler) && !selecting && !useDragGesture)
         .onStart(() => {
           runOnJS(invokeLongPress)();
         }),
-    [longPressHandler, invokeLongPress, selecting],
+    [longPressHandler, invokeLongPress, selecting, useDragGesture],
   );
 
   function handleCardPress() {
@@ -202,13 +262,16 @@ function SwipeableItemComponent({
   }
 
   const card = (
-    <GestureDetector gesture={longPressGesture}>
+    <GestureDetector gesture={useDragGesture ? dragGesture : longPressGesture}>
       <View
+        ref={cardRef}
+        collapsable={false}
         style={[
           styles.card,
           dense ? styles.cardDense : null,
           isSquares ? styles.cardSquares : null,
           selected ? styles.cardSelected : null,
+          drag && drag.activeItemId === item.id ? styles.cardDragSource : null,
           pressed && !selecting ? styles.cardPressed : null,
           cardMinHeight !== undefined ? { minHeight: cardMinHeight } : null,
         ]}
@@ -425,6 +488,7 @@ function SwipeableItemComponent({
       ) : (
         <Swipeable
           ref={swipeRef}
+          enabled={!(drag && drag.dragActive)}
           friction={2}
           overshootLeft={false}
           overshootRight={false}
@@ -498,6 +562,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#eff6ff",
     borderColor: "#93c5fd",
     transform: [{ scale: 0.99 }],
+  },
+  cardDragSource: {
+    opacity: 0.4,
   },
   cardSelected: {
     backgroundColor: "#eff6ff",

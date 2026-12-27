@@ -1,5 +1,5 @@
-import { applyTextClockToIso } from "../../../shared/ingest/hebrewDates";
-import { getZonedParts, zonedLocalToIso } from "../../../shared/ingest/timezone";
+import { applyTextClockToIso } from "../../../shared/ingest/hebrewDates.ts";
+import { getZonedParts, zonedLocalToIso } from "../../../shared/ingest/timezone.ts";
 import type { MindtaskerItem } from "./supabase";
 
 export const TASK_CALENDAR_TZ = "Asia/Jerusalem";
