@@ -42,6 +42,7 @@ function useItemsConvexOffline(
     toggleChecklist: noop,
     moveToColumn: noop,
     placeItem: noop,
+    updateItem: noop,
     refresh: noopRefresh,
   };
 }

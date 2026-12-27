@@ -131,7 +131,7 @@ export function DraggableItemList({
     if (rendered == null) return null;
 
     return (
-      <div key={item.id} className={cellClass} style={cellStyle} data-index={index}>
+      <div key={item.id} className={cellClass} style={cellStyle} data-index={index} data-board-drop-item={item.id}>
         {!isSquares && dropSlot?.column === column && dropSlot.beforeId === item.id ? (
           <DropIndicator column={column} />
         ) : null}

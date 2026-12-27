@@ -974,6 +974,8 @@ function useItemsSupabase(userId: string | undefined, enabled: boolean) {
 
       placeItem: async () => {},
 
+      updateItem: async () => {},
+
       refresh: async () => {},
 
     };
@@ -1033,6 +1035,8 @@ function useItemsSupabase(userId: string | undefined, enabled: boolean) {
     moveToColumn,
 
     placeItem,
+
+    updateItem,
 
     refresh,
 
