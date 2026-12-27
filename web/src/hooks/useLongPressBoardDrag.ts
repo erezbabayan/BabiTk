@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import {
   BOARD_DROP_COLUMN_ATTR,
   BOARD_DROP_ITEM_ATTR,
-  LONG_PRESS_DRAG_MS,
+  BOARD_DROP_TAB_ATTR,
+  boardDropHitFromAttributes,
   canStartLongPress,
+  longPressHoldMs,
   movedBeyondDrift,
+  vibrateOnTouchActivation,
   type LongPressDropHit,
 } from "../lib/long-press-drag";
 import type { DashboardColumn } from "../lib/item-columns";
@@ -21,6 +24,7 @@ export type LongPressGhost = {
 type Pending = {
   itemId: string;
   pointerId: number;
+  pointerType: string;
   startX: number;
   startY: number;
   offsetX: number;
@@ -35,22 +39,23 @@ interface Options {
   onHover: (column: DashboardColumn | null) => void;
 }
 
-const COLUMNS: DashboardColumn[] = ["inbox", "today", "notes"];
-
 export function hitTestBoardDrop(x: number, y: number): LongPressDropHit | null {
   const el = document.elementFromPoint(x, y);
   if (!(el instanceof Element)) return null;
+  const tab = el.closest(`[${BOARD_DROP_TAB_ATTR}]`);
   const zone = el.closest(`[${BOARD_DROP_COLUMN_ATTR}]`);
-  if (!zone) return null;
-  const column = zone.getAttribute(BOARD_DROP_COLUMN_ATTR) as DashboardColumn | null;
-  if (!column || !COLUMNS.includes(column)) return null;
-  const cell = el.closest(`[${BOARD_DROP_ITEM_ATTR}]`);
-  const beforeId = cell && zone.contains(cell) ? cell.getAttribute(BOARD_DROP_ITEM_ATTR) : null;
-  return { column, beforeId: beforeId || null };
+  const cell = zone ? el.closest(`[${BOARD_DROP_ITEM_ATTR}]`) : null;
+  return boardDropHitFromAttributes({
+    tabColumn: tab ? tab.getAttribute(BOARD_DROP_TAB_ATTR) : null,
+    zoneColumn: zone ? zone.getAttribute(BOARD_DROP_COLUMN_ATTR) : null,
+    itemId: cell && zone && zone.contains(cell) ? cell.getAttribute(BOARD_DROP_ITEM_ATTR) : null,
+  });
 }
 
+const DRAG_ACTIVE_BODY_ATTR = "data-babitk-board-drag-active";
+
 /**
- * Desktop long-press drag from the card body. Before activation nothing is
+ * Long-press drag from the card body (desktop mouse/pen, and narrow/touch web). Before activation nothing is
  * intercepted (text selection, swipe and click behave as before). After the
  * hold, pointer moves are captured on window until release / Escape.
  */
@@ -78,6 +83,7 @@ export function useLongPressBoardDrag({ enabled, onDrop, onHover }: Options) {
     setGhost(null);
     callbacks.current.onHover(null);
     document.body.style.userSelect = "";
+    document.body.removeAttribute(DRAG_ACTIVE_BODY_ATTR);
     if (!id) return;
     callbacks.current.onDrop(id, commit ? hitTestBoardDrop(x, y) : null);
   }, []);
@@ -138,8 +144,15 @@ export function useLongPressBoardDrag({ enabled, onDrop, onHover }: Options) {
       event.stopPropagation();
     }
 
+    // Native mobile long-press menu must not appear during a hold or an active drag.
     function onContextMenu(event: MouseEvent) {
       if (activeRef.current) event.preventDefault();
+      else if (pendingRef.current?.pointerType === "touch") event.preventDefault();
+    }
+
+    // Touch: once the hold activated, stop scrolling / pull-to-refresh.
+    function onTouchMove(event: TouchEvent) {
+      if (activeRef.current && event.cancelable) event.preventDefault();
     }
 
     window.addEventListener("pointermove", onMove, { capture: true, passive: false });
@@ -148,6 +161,7 @@ export function useLongPressBoardDrag({ enabled, onDrop, onHover }: Options) {
     window.addEventListener("keydown", onKey, { capture: true });
     window.addEventListener("click", onClickCapture, { capture: true });
     window.addEventListener("contextmenu", onContextMenu, { capture: true });
+    window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
     window.addEventListener("blur", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove, { capture: true });
@@ -156,8 +170,10 @@ export function useLongPressBoardDrag({ enabled, onDrop, onHover }: Options) {
       window.removeEventListener("keydown", onKey, { capture: true });
       window.removeEventListener("click", onClickCapture, { capture: true });
       window.removeEventListener("contextmenu", onContextMenu, { capture: true });
+      window.removeEventListener("touchmove", onTouchMove, { capture: true });
       window.removeEventListener("blur", onCancel);
       clearPending();
+      document.body.removeAttribute(DRAG_ACTIVE_BODY_ATTR);
     };
   }, [clearPending, finishActive]);
 
@@ -191,6 +207,7 @@ export function useLongPressBoardDrag({ enabled, onDrop, onHover }: Options) {
       const pending: Pending = {
         itemId,
         pointerId: event.pointerId,
+        pointerType: event.pointerType,
         startX,
         startY,
         offsetX: startX - rect.left,
@@ -204,6 +221,10 @@ export function useLongPressBoardDrag({ enabled, onDrop, onHover }: Options) {
         activeRef.current = itemId;
         suppressClickRef.current = true;
         document.body.style.userSelect = "none";
+        document.body.setAttribute(DRAG_ACTIVE_BODY_ATTR, "true");
+        if (pending.pointerType === "touch") {
+          vibrateOnTouchActivation(typeof navigator === "undefined" ? null : navigator);
+        }
         window.getSelection?.()?.removeAllRanges();
         setActiveId(itemId);
         setGhost({
@@ -217,7 +238,7 @@ export function useLongPressBoardDrag({ enabled, onDrop, onHover }: Options) {
         const hit = hitTestBoardDrop(pending.startX, pending.startY);
         hoverRef.current = hit?.column ?? null;
         callbacks.current.onHover(hoverRef.current);
-      }, LONG_PRESS_DRAG_MS);
+      }, longPressHoldMs(pending.pointerType));
       pendingRef.current = pending;
     },
     [enabled, clearPending],
