@@ -2,17 +2,22 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  BOARD_DROP_TAB_ATTR,
   BOARD_MOVE_UNDO_MS,
+  LONG_PRESS_TOUCH_DRAG_MS,
   LONG_PRESS_DRAG_DRIFT_PX,
   LONG_PRESS_DRAG_MS,
+  boardDropHitFromAttributes,
   boardMoveToastText,
   buildUndoMovePatch,
   canStartLongPress,
   isLongPressIgnoredTarget,
+  longPressHoldMs,
   movedBeyondDrift,
   resolveLongPressDrop,
   sameBoardReorderChangesOrder,
   snapshotItemForUndo,
+  vibrateOnTouchActivation,
 } from "./long-press-drag.ts";
 import { buildColumnMovePatch, getItemColumn } from "./item-columns.ts";
 import type { MindtaskerItem } from "../types";
@@ -79,9 +84,8 @@ describe("long-press start eligibility", () => {
     );
   });
 
-  it("ignores right/middle buttons, touch pointers and non-primary pointers", () => {
+  it("ignores right/middle buttons and non-primary pointers", () => {
     assert.equal(canStartLongPress({ enabled: true, button: 2, pointerType: "mouse", target: body }), false);
-    assert.equal(canStartLongPress({ enabled: true, button: 0, pointerType: "touch", target: body }), false);
     assert.equal(
       canStartLongPress({ enabled: true, button: 0, pointerType: "mouse", isPrimary: false, target: body }),
       false,
@@ -247,5 +251,136 @@ describe("undo snapshot restoration", () => {
     assert.equal(boardMoveToastText("notes"), "הועבר ל«הערות»");
     assert.equal(boardMoveToastText("today"), "הועבר ל«משימות לביצוע»");
     assert.equal(boardMoveToastText("inbox"), "הועבר ל«המחברת»");
+  });
+});
+
+describe("Phase 3: narrow / touch web long-press drag to board tabs", () => {
+  const body = fakeTarget([]);
+
+  it("touch pointers are eligible when enabled (narrow web / touch devices)", () => {
+    assert.equal(
+      canStartLongPress({ enabled: true, button: 0, pointerType: "touch", isPrimary: true, target: body }),
+      true,
+    );
+    // Touch pointerdown may report button -1 or 0 depending on the browser.
+    assert.equal(canStartLongPress({ enabled: true, button: -1, pointerType: "touch", target: body }), true);
+  });
+
+  it("touch is blocked in selection mode and on interactive children / secondary touches", () => {
+    assert.equal(canStartLongPress({ enabled: false, button: 0, pointerType: "touch", target: body }), false);
+    assert.equal(
+      canStartLongPress({ enabled: true, button: 0, pointerType: "touch", isPrimary: false, target: body }),
+      false,
+    );
+    for (const sel of ["button", "input", "a", "[data-item-drag-handle]", "[data-item-action]"]) {
+      assert.equal(
+        canStartLongPress({ enabled: true, button: 0, pointerType: "touch", target: fakeTarget([sel]) }),
+        false,
+        sel,
+      );
+    }
+  });
+
+  it("desktop regression: mouse and pen still start, right click still blocked", () => {
+    assert.equal(canStartLongPress({ enabled: true, button: 0, pointerType: "mouse", target: body }), true);
+    assert.equal(canStartLongPress({ enabled: true, button: 0, pointerType: "pen", target: body }), true);
+    assert.equal(canStartLongPress({ enabled: true, button: 2, pointerType: "pen", target: body }), false);
+  });
+
+  it("touch hold is ~450ms; mouse/pen stay ~400ms", () => {
+    assert.equal(LONG_PRESS_TOUCH_DRAG_MS, 450);
+    assert.equal(longPressHoldMs("touch"), 450);
+    assert.equal(longPressHoldMs("mouse"), 400);
+    assert.equal(longPressHoldMs("pen"), 400);
+    assert.equal(longPressHoldMs(""), LONG_PRESS_DRAG_MS);
+  });
+
+  it("tab drop attribute is dedicated and tabs resolve to an append hit", () => {
+    assert.equal(BOARD_DROP_TAB_ATTR, "data-board-drop-tab");
+    assert.deepEqual(
+      boardDropHitFromAttributes({ tabColumn: "notes", zoneColumn: null, itemId: null }),
+      { column: "notes", beforeId: null, tab: true },
+    );
+    // Tab wins even if a column zone is also an ancestor.
+    assert.deepEqual(
+      boardDropHitFromAttributes({ tabColumn: "inbox", zoneColumn: "today", itemId: "x" }),
+      { column: "inbox", beforeId: null, tab: true },
+    );
+  });
+
+  it("desktop column hit-testing is unchanged; unknown or missing zones are no hit", () => {
+    assert.deepEqual(
+      boardDropHitFromAttributes({ tabColumn: null, zoneColumn: "today", itemId: "t2" }),
+      { column: "today", beforeId: "t2" },
+    );
+    assert.deepEqual(
+      boardDropHitFromAttributes({ tabColumn: null, zoneColumn: "notes", itemId: null }),
+      { column: "notes", beforeId: null },
+    );
+    assert.equal(boardDropHitFromAttributes({ tabColumn: null, zoneColumn: null, itemId: null }), null);
+    assert.equal(boardDropHitFromAttributes({ tabColumn: "bogus", zoneColumn: "other", itemId: null }), null);
+  });
+
+  it("dropping on another board's tab moves there and appends", () => {
+    const hit = boardDropHitFromAttributes({ tabColumn: "notes", zoneColumn: null, itemId: null });
+    assert.deepEqual(
+      resolveLongPressDrop({ itemId: "a", sourceColumn: "today", hit, reorderDisabled: false }),
+      { kind: "move", column: "notes", beforeId: null },
+    );
+    const inboxTab = boardDropHitFromAttributes({ tabColumn: "inbox", zoneColumn: null, itemId: null });
+    assert.deepEqual(
+      resolveLongPressDrop({ itemId: "n", sourceColumn: "notes", hit: inboxTab, reorderDisabled: true }),
+      { kind: "move", column: "inbox", beforeId: null },
+    );
+  });
+
+  it("dropping on the current tab is a no-op, even when reorder would be allowed", () => {
+    const hit = boardDropHitFromAttributes({ tabColumn: "today", zoneColumn: null, itemId: null });
+    assert.deepEqual(
+      resolveLongPressDrop({
+        itemId: "a",
+        sourceColumn: "today",
+        hit,
+        reorderDisabled: false,
+        sourceOrder: ["a", "b", "c"],
+      }),
+      { kind: "cancel" },
+    );
+  });
+
+  it("releasing outside the tabs cancels", () => {
+    const hit = boardDropHitFromAttributes({ tabColumn: null, zoneColumn: null, itemId: null });
+    assert.deepEqual(
+      resolveLongPressDrop({ itemId: "a", sourceColumn: "inbox", hit, reorderDisabled: false }),
+      { kind: "cancel" },
+    );
+  });
+
+  it("desktop same-board column drops still reorder (regression)", () => {
+    const hit = boardDropHitFromAttributes({ tabColumn: null, zoneColumn: "today", itemId: "c" });
+    assert.deepEqual(
+      resolveLongPressDrop({
+        itemId: "a",
+        sourceColumn: "today",
+        hit,
+        reorderDisabled: false,
+        sourceOrder: ["a", "b", "c"],
+      }),
+      { kind: "reorder", column: "today", beforeId: "c" },
+    );
+  });
+
+  it("vibrate is optional and never throws", () => {
+    const calls: number[] = [];
+    vibrateOnTouchActivation({ vibrate: (ms) => (calls.push(ms), true) });
+    assert.deepEqual(calls, [12]);
+    vibrateOnTouchActivation({});
+    vibrateOnTouchActivation(undefined);
+    vibrateOnTouchActivation(null);
+    vibrateOnTouchActivation({
+      vibrate: () => {
+        throw new Error("blocked");
+      },
+    });
   });
 });

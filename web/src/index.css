@@ -1219,3 +1219,12 @@ body {
 [data-babitk-calendar-dragging="true"] {
   cursor: grabbing;
 }
+
+/* Narrow/touch long-press board drag: block scroll / pull-to-refresh only while dragging. */
+body[data-babitk-board-drag-active="true"] {
+  overscroll-behavior: none;
+  touch-action: none;
+}
+body[data-babitk-board-drag-active="true"] * {
+  touch-action: none;
+}

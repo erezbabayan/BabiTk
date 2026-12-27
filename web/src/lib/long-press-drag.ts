@@ -3,15 +3,25 @@ import type { DashboardColumn } from "./item-columns";
 import type { MindtaskerItem } from "../types";
 
 /**
- * Desktop long-press drag (Phase 1): hold the card body ~400ms without moving
- * more than 8px to pick the item up, then drag it to another board.
+ * Long-press drag: hold the card body ~400ms (mouse/pen) or ~450ms (touch)
+ * without moving more than 8px to pick the item up, then drag it to another
+ * board. Phase 1: desktop columns. Phase 3: narrow/touch web drops onto the
+ * board tabs (BoardMobileTabs).
  * Pure helpers — DOM wiring lives in hooks/useLongPressBoardDrag.ts.
  */
 export const LONG_PRESS_DRAG_MS = 400;
+export const LONG_PRESS_TOUCH_DRAG_MS = 450;
 export const LONG_PRESS_DRAG_DRIFT_PX = 8;
 
 export const BOARD_DROP_COLUMN_ATTR = "data-board-drop-column";
 export const BOARD_DROP_ITEM_ATTR = "data-board-drop-item";
+/** Board tab (narrow/touch web). Value is the column; a tab drop always appends. */
+export const BOARD_DROP_TAB_ATTR = "data-board-drop-tab";
+
+/** Touch holds a little longer (~450ms) so a normal scroll/swipe is not mistaken for a hold. */
+export function longPressHoldMs(pointerType: string): number {
+  return pointerType === "touch" ? LONG_PRESS_TOUCH_DRAG_MS : LONG_PRESS_DRAG_MS;
+}
 
 /** Same interactive children the card tap / swipe logic ignores, plus the grip handle. */
 export const LONG_PRESS_IGNORE_SELECTOR = [
@@ -34,7 +44,10 @@ export function isLongPressIgnoredTarget(target: EventTarget | null): boolean {
   return Boolean((target as Element).closest(LONG_PRESS_IGNORE_SELECTOR));
 }
 
-/** Only a primary mouse/pen press on desktop starts the hold (touch keeps scrolling/swiping). */
+/**
+ * A primary mouse/pen press, or a touch, starts the hold. Before the hold
+ * activates nothing is intercepted, so touch scrolling and row swipes continue.
+ */
 export function canStartLongPress(input: {
   enabled: boolean;
   button: number;
@@ -43,9 +56,8 @@ export function canStartLongPress(input: {
   target: EventTarget | null;
 }): boolean {
   if (!input.enabled) return false;
-  if (input.button !== 0) return false;
   if (input.isPrimary === false) return false;
-  if (input.pointerType === "touch") return false;
+  if (input.pointerType !== "touch" && input.button !== 0) return false;
   if (isLongPressIgnoredTarget(input.target)) return false;
   return true;
 }
@@ -66,7 +78,40 @@ export type LongPressDropHit = {
   column: DashboardColumn;
   /** Item under the pointer (insert before it); null = end of the board. */
   beforeId: string | null;
+  /** True when the pointer is over a board tab (narrow/touch web). */
+  tab?: boolean;
 };
+
+const DROP_COLUMNS: readonly string[] = ["inbox", "today", "notes"];
+
+/**
+ * Build a drop hit from the attributes of the zone under the pointer.
+ * `tabColumn` is the data-board-drop-tab value (takes priority), `zoneColumn`
+ * the data-board-drop-column value, `itemId` the data-board-drop-item value.
+ */
+export function boardDropHitFromAttributes(input: {
+  tabColumn: string | null;
+  zoneColumn: string | null;
+  itemId: string | null;
+}): LongPressDropHit | null {
+  if (input.tabColumn && DROP_COLUMNS.includes(input.tabColumn)) {
+    return { column: input.tabColumn as DashboardColumn, beforeId: null, tab: true };
+  }
+  if (!input.zoneColumn || !DROP_COLUMNS.includes(input.zoneColumn)) return null;
+  return { column: input.zoneColumn as DashboardColumn, beforeId: input.itemId || null };
+}
+
+/** Safe optional haptic on touch activation; never throws. */
+export function vibrateOnTouchActivation(
+  nav: { vibrate?: (pattern: number) => boolean } | undefined | null,
+  ms = 12,
+): void {
+  try {
+    if (nav && typeof nav.vibrate === "function") nav.vibrate(ms);
+  } catch {
+    // Unsupported or blocked — ignore.
+  }
+}
 
 export type LongPressDropDecision =
   | { kind: "cancel" }
@@ -78,6 +123,7 @@ export type LongPressDropDecision =
  * - outside any board → cancel
  * - another board → move there (append when reorder is disabled by filters)
  * - same board → reorder only when the order would change and reorder is allowed; else cancel
+ * - board tab of the current board → cancel; another board's tab → move there (append)
  */
 export function resolveLongPressDrop(input: {
   itemId: string;
@@ -89,6 +135,10 @@ export function resolveLongPressDrop(input: {
 }): LongPressDropDecision {
   const { hit } = input;
   if (!hit) return { kind: "cancel" };
+  if (hit.tab) {
+    if (hit.column === input.sourceColumn) return { kind: "cancel" };
+    return { kind: "move", column: hit.column, beforeId: null };
+  }
   if (hit.beforeId === input.itemId) return { kind: "cancel" };
   if (hit.column !== input.sourceColumn) {
     return {

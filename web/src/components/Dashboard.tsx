@@ -712,7 +712,8 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
     }
   }
 
-  const longPressEnabled = isDesktop && !selectScope;
+  // Desktop mouse/pen (Phase 1) and narrow/touch web onto the board tabs (Phase 3).
+  const longPressEnabled = !selectScope;
   const longPress = useLongPressBoardDrag({
     enabled: longPressEnabled,
     onHover: (column) => setDropTarget(column),
@@ -981,7 +982,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
         leftAction={swipe.left}
         rightAction={swipe.right}
         squares={swipeSquares}
-        disabled={selecting}
+        disabled={selecting || longPressActive}
       >
         <ItemCard
           item={item}
@@ -1016,7 +1017,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
         leftAction={swipe.left}
         rightAction={swipe.right}
         squares={swipeSquares}
-        disabled={selecting}
+        disabled={selecting || longPressActive}
       >
         <ItemCard
           item={item}
@@ -1053,7 +1054,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
         leftAction={swipe.left}
         rightAction={swipe.right}
         squares={swipeSquares}
-        disabled={selecting}
+        disabled={selecting || longPressActive}
       >
         <ItemCard
           item={item}
@@ -1105,6 +1106,13 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
           <BoardMobileTabs
             active={mobileTab}
             onChange={setMobileTab}
+            dragActive={longPressActive}
+            hoverColumn={longPressActive ? dropTarget : null}
+            sourceColumn={
+              longPress.activeId && boardItemsByIdRef.current.get(longPress.activeId)
+                ? getItemColumn(boardItemsByIdRef.current.get(longPress.activeId)!)
+                : null
+            }
             counts={{
               inbox: inbox.length,
               today: todayTasks.length,
