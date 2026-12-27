@@ -50,6 +50,7 @@ export function ColumnDropZone({
 
   return (
     <div
+      data-board-drop-column={column}
       className={`${boardItemsZoneClass(column)} transition ${dragging ? ACTIVE_BG[column] : ""} ${active ? ACTIVE_RING[column] : ""} ${className}`}
       onDragEnter={(e) => {
         e.preventDefault();

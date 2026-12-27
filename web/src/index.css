@@ -1202,3 +1202,8 @@ body {
     min-height: 24px;
   }
 }
+
+/* Desktop long-press drag: dim the picked-up source card. */
+[data-long-press-drag-source="true"] {
+  opacity: 0.4;
+}

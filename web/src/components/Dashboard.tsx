@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useCallback, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { ArchivePanel } from "./ArchivePanel";
 import { ColumnSearch } from "./ColumnSearch";
 import { ColumnBoardHeader } from "./ColumnBoardHeader";
@@ -52,8 +52,17 @@ import { listViewTitle, searchPlaceholder, type BoardTab } from "../lib/board-la
 import { BoardDateSortButton } from "./BoardDateSortButton";
 import { BoardMobileTabs } from "./BoardMobileTabs";
 import { MAX_ITEM_TAGS, alignItemTagsWithDefinitions } from "../lib/tags";
-import { getItemColumn, mergeTaskArchiveItems, type DashboardColumn } from "../lib/item-columns";
+import { getItemColumn, itemsInColumn, mergeTaskArchiveItems, sortColumnItems, type DashboardColumn } from "../lib/item-columns";
 import { resolveInboxDragTransfer } from "../lib/item-board-actions";
+import {
+  BOARD_MOVE_UNDO_MS,
+  boardMoveToastText,
+  buildUndoMovePatch,
+  resolveLongPressDrop,
+  snapshotItemForUndo,
+  type ItemMoveSnapshot,
+} from "../lib/long-press-drag";
+import { useLongPressBoardDrag } from "../hooks/useLongPressBoardDrag";
 import { useIsDesktopBoard } from "../hooks/useMediaQuery";
 import { useBoardItemViewOptional } from "../providers/BoardItemViewProvider";
 import { resolveTaskBoardView } from "../lib/board-item-view";
@@ -114,6 +123,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
     togglePriority,
     toggleChecklist,
     placeItem,
+    updateItem,
     refresh,
   } = useItems(userId, undefined, {
     inboxArchive: showArchive || showTasksArchive || showTaskLists,
@@ -604,12 +614,111 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
           endX,
         });
         if (decision === "approve") {
-          void approveInboxItem(dragged).catch((error) => {
-            logItemActionError("approveInboxItem failed", error);
-          });
+          const approvedTarget = dragged.is_actionable ? "today" : "notes";
+          void approveInboxItem(dragged)
+            .then(() => offerMoveUndo(dragged, approvedTarget))
+            .catch((error) => {
+              logItemActionError("approveInboxItem failed", error);
+            });
         }
       },
     };
+  }
+
+  // Undo for cross-board drag moves (grip handle + long-press).
+  const [moveUndo, setMoveUndo] = useState<{
+    snapshot: ItemMoveSnapshot;
+    target: DashboardColumn;
+  } | null>(null);
+  const moveUndoRef = useRef(moveUndo);
+  moveUndoRef.current = moveUndo;
+
+  useEffect(() => {
+    if (!moveUndo) return;
+    const timer = window.setTimeout(() => setMoveUndo(null), BOARD_MOVE_UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [moveUndo]);
+
+  function offerMoveUndo(before: MindtaskerItem, target: DashboardColumn) {
+    const source = getItemColumn(before);
+    if (!source || source === target) return;
+    setMoveUndo({ snapshot: snapshotItemForUndo(before), target });
+  }
+
+  async function undoBoardMove() {
+    const pending = moveUndoRef.current;
+    if (!pending) return;
+    setMoveUndo(null);
+    try {
+      await updateItem(pending.snapshot.id, buildUndoMovePatch(pending.snapshot));
+    } catch (error) {
+      logItemActionError("undoBoardMove failed", error);
+    }
+  }
+
+  const longPressEnabled = isDesktop && !selectScope;
+  const longPress = useLongPressBoardDrag({
+    enabled: longPressEnabled,
+    onHover: (column) => setDropTarget(column),
+    onDrop: (itemId, hit) => handleLongPressDrop(itemId, hit),
+  });
+  const longPressActive = longPress.activeId !== null;
+
+  function handleLongPressDrop(
+    itemId: string,
+    hit: { column: DashboardColumn; beforeId: string | null } | null,
+  ) {
+    setDropTarget(null);
+    setDropSlot(null);
+    const item = boardItemsByIdRef.current.get(itemId);
+    if (!item || !hit) return;
+    const source = getItemColumn(item);
+    const reorderDisabled =
+      hit.column === "inbox"
+        ? inboxReorderDisabled
+        : hit.column === "today"
+          ? todayReorderDisabled
+          : notesReorderDisabled;
+    const decision = resolveLongPressDrop({
+      itemId,
+      sourceColumn: source,
+      hit,
+      reorderDisabled: Boolean(reorderDisabled),
+      sourceOrder:
+        source === hit.column
+          ? sortColumnItems(itemsInColumn(itemsForUndoLookup(), source)).map((entry) => entry.id)
+          : undefined,
+    });
+    if (decision.kind === "cancel") return;
+    if (decision.kind === "move") offerMoveUndo(item, decision.column);
+    void placeItem(itemId, decision.column, decision.beforeId).catch((error) => {
+      logItemActionError("longPressDrop failed", error);
+    });
+  }
+
+  function itemsForUndoLookup(): MindtaskerItem[] {
+    return [...boardItemsByIdRef.current.values()];
+  }
+
+  function bindLongPress(item: MindtaskerItem) {
+    if (!longPressEnabled) return {};
+    return {
+      onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) =>
+        longPress.onPointerDown(item.id, event),
+    };
+  }
+
+  function wrapLongPress(item: MindtaskerItem, node: ReactNode) {
+    if (!longPressEnabled) return node;
+    return (
+      <div
+        {...bindLongPress(item)}
+        className={swipeSquares ? "flex h-full min-h-0 w-full flex-col" : undefined}
+        data-long-press-drag-source={longPress.activeId === item.id ? "true" : undefined}
+      >
+        {node}
+      </div>
+    );
   }
 
   function handlePlaceDrop(column: DashboardColumn, beforeId: string | null) {
@@ -628,12 +737,20 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
     clearDragState();
     if (!id || !dragged) return;
     if (decision === "approve") {
-      void approveInboxItem(dragged).catch((error) => {
-        logItemActionError("approveInboxItem failed", error);
-      });
+      const approvedTarget = dragged.is_actionable ? "today" : "notes";
+      void approveInboxItem(dragged)
+        .then(() => offerMoveUndo(dragged, approvedTarget))
+        .catch((error) => {
+          logItemActionError("approveInboxItem failed", error);
+        });
       return;
     }
-    void placeItem(id, column, beforeId);
+    const before = dragged;
+    void placeItem(id, column, beforeId)
+      .then(() => offerMoveUndo(before, column))
+      .catch((error) => {
+        logItemActionError("placeItem failed", error);
+      });
   }
 
   function handleColumnDrop(target: DashboardColumn) {
@@ -802,7 +919,8 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
       },
       () => confirmDelete(item),
     );
-    return (
+    return wrapLongPress(
+      item,
       <SwipeableItemCard
         leftAction={swipe.left}
         rightAction={swipe.right}
@@ -823,7 +941,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
             });
           }}
         />
-      </SwipeableItemCard>
+      </SwipeableItemCard>,
     );
   }
 
@@ -836,7 +954,8 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
       () => confirmDelete(item),
       "tasks",
     );
-    return (
+    return wrapLongPress(
+      item,
       <SwipeableItemCard
         leftAction={swipe.left}
         rightAction={swipe.right}
@@ -859,7 +978,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
           onSnooze={() => setSnoozeItem(item)}
           onComplete={item.is_actionable ? () => void completeWithUndo(item) : undefined}
         />
-      </SwipeableItemCard>
+      </SwipeableItemCard>,
     );
   }
 
@@ -872,7 +991,8 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
       () => confirmDelete(item),
       "notes",
     );
-    return (
+    return wrapLongPress(
+      item,
       <SwipeableItemCard
         leftAction={swipe.left}
         rightAction={swipe.right}
@@ -896,7 +1016,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
           onSnooze={() => setSnoozeItem(item)}
           onComplete={item.is_actionable ? () => void completeWithUndo(item) : undefined}
         />
-      </SwipeableItemCard>
+      </SwipeableItemCard>,
     );
   }
 
@@ -911,7 +1031,7 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
     if (ok) void deleteItem(item);
   }
 
-  const dragging = draggingId !== null;
+  const dragging = draggingId !== null || longPressActive;
   const todayListView: "active" | "archive" | "completed" = showTasksArchive
     ? "archive"
     : "active";
@@ -1621,6 +1741,54 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
           onCreateTag={handleCreateTag}
           onCloseTagPicker={handleCloseTagPicker}
         />
+      ) : null}
+
+      {longPress.ghost ? (() => {
+        const ghostItem = boardItemsByIdRef.current.get(longPress.ghost.itemId);
+        const hoverColumn = dropTarget;
+        return (
+          <div
+            className="pointer-events-none fixed z-[90] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-2xl"
+            dir="rtl"
+            data-babitk-long-press-ghost="true"
+            style={{
+              left: longPress.ghost.x - longPress.ghost.offsetX,
+              top: longPress.ghost.y - longPress.ghost.offsetY,
+              width: Math.min(longPress.ghost.width, 320),
+              transform: "rotate(-2deg)",
+              opacity: 0.95,
+            }}
+          >
+            <p className="truncate font-semibold text-slate-800">{ghostItem?.title || "פריט"}</p>
+            {hoverColumn ? (
+              <span className="mt-1 inline-block rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">
+                {boardMoveToastText(hoverColumn)}
+              </span>
+            ) : null}
+          </div>
+        );
+      })() : null}
+
+      {moveUndo ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex justify-center px-3">
+          <div
+            className="pointer-events-auto flex max-w-sm items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-lg"
+            dir="rtl"
+            role="status"
+            data-babitk-move-undo="true"
+          >
+            <p className="text-slate-800">
+              {boardMoveToastText(moveUndo.target)}: <strong>{moveUndo.snapshot.title}</strong>
+            </p>
+            <button
+              type="button"
+              className="shrink-0 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+              onClick={() => void undoBoardMove()}
+            >
+              ביטול
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {undoComplete ? (
