@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useBoardDragOptional, useDropTarget } from "./BoardDrag";
 import { ItemSourceChip } from "./ItemSourceChip";
 import {
   PanResponder,
@@ -43,7 +52,7 @@ interface TaskMonthCalendarProps {
   listAllMatches?: boolean;
   onSelectItem?: (item: MindtaskerItem) => void;
   /** Board swipeable card (archive/delete + undo) — same component as the list views. */
-  renderItem?: (item: MindtaskerItem) => ReactNode;
+  renderItem?: (item: MindtaskerItem, occurrenceYmd: string) => ReactNode;
 }
 
 function ddmmyyyy(ymd: string): string {
@@ -90,15 +99,52 @@ function DayTaskRow({
   );
 }
 
+export type TaskMonthCalendarHandle = {
+  goMonth: (delta: number) => void;
+  showDay: (ymd: string) => void;
+};
+
+function DropDayCell({
+  ymd,
+  children,
+  style,
+  onPress,
+  accessibilityLabel,
+  selected,
+  hover,
+}: {
+  ymd: string;
+  children: ReactNode;
+  style: (object | false | null | undefined)[];
+  onPress: () => void;
+  accessibilityLabel: string;
+  selected: boolean;
+  hover: boolean;
+}) {
+  const ref = useDropTarget("day:" + ymd, { kind: "day", ymd });
+  return (
+    <Pressable
+      ref={ref}
+      onPress={onPress}
+      style={[style, hover ? styles.dayDropHover : null]}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={accessibilityLabel}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 /** Month calendar view of the tasks board (port of web TaskMonthCalendar). */
-export function TaskMonthCalendar({
+export const TaskMonthCalendar = forwardRef<TaskMonthCalendarHandle, TaskMonthCalendarProps>(function TaskMonthCalendar({
   items,
   focusYmd = null,
   searchQuery = "",
   listAllMatches = false,
   onSelectItem,
   renderItem,
-}: TaskMonthCalendarProps) {
+}: TaskMonthCalendarProps, handleRef) {
   const todayYmd = taskCalendarDayKey(new Date()) ?? "";
   const [hebrewOn, setHebrewOn] = useState(false);
   const searching = listAllMatches || searchQuery.trim().length > 0;
@@ -156,10 +202,29 @@ export function TaskMonthCalendar({
     setSelectedYmd((ymd) => (ymd.startsWith(prefix) ? ymd : busyDays[0] ?? `${prefix}-01`));
   };
 
+  const drag = useBoardDragOptional();
+  const dragActive = Boolean(drag?.dragActive);
+  const dragActiveRef = useRef(dragActive);
+  dragActiveRef.current = dragActive;
+  const hoverYmd = drag?.hover?.kind === "day" ? drag.hover.ymd : null;
+  const hoverNav = drag?.hover?.kind === "nav" ? drag.hover.nav : null;
+  const prevNavRef = useDropTarget("cal-nav:prev", { kind: "nav", nav: "prev" });
+  const nextNavRef = useDropTarget("cal-nav:next", { kind: "nav", nav: "next" });
+
+  useImperativeHandle(handleRef, () => ({
+    goMonth: (delta: number) => goMonthRef.current(delta),
+    showDay: (ymd: string) => {
+      const next = calendarMonthFromYmd(ymd);
+      if (next) setCursor(next);
+      setSelectedYmd(ymd);
+    },
+  }));
+
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_e, g) =>
+          !dragActiveRef.current &&
           Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         onPanResponderRelease: (_e, g) => {
           const delta = calendarSwipeMonthDelta(g.dx);
@@ -178,10 +243,15 @@ export function TaskMonthCalendar({
       : "אין משימות עם תאריך בחודש זה";
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      scrollEnabled={!dragActive}
+    >
       <View style={styles.header}>
         <TouchableOpacity
-          style={styles.navBtn}
+          ref={prevNavRef}
+          style={[styles.navBtn, hoverNav === "prev" ? styles.navDropHover : null]}
           onPress={() => goMonthRef.current(-1)}
           accessibilityLabel="חודש קודם"
         >
@@ -204,7 +274,8 @@ export function TaskMonthCalendar({
           <Text style={styles.countLabel}>{countLabel}</Text>
         </View>
         <TouchableOpacity
-          style={styles.navBtn}
+          ref={nextNavRef}
+          style={[styles.navBtn, hoverNav === "next" ? styles.navDropHover : null]}
           onPress={() => goMonthRef.current(1)}
           accessibilityLabel="חודש הבא"
         >
@@ -224,12 +295,13 @@ export function TaskMonthCalendar({
           const today = cell.ymd === todayYmd;
           const hebrew = hebrewByDay?.get(cell.ymd) ?? null;
           return (
-            <Pressable
+            <DropDayCell
               key={cell.ymd}
+              ymd={cell.ymd}
               onPress={() => setSelectedYmd(cell.ymd)}
               style={[styles.cell, styles.day, selected && styles.daySelected]}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
+              selected={selected}
+              hover={hoverYmd === cell.ymd}
               accessibilityLabel={`${cell.day}${dayTasks.length ? `, ${dayTasks.length} משימות` : ""}`}
             >
               <Text
@@ -273,7 +345,7 @@ export function TaskMonthCalendar({
                   ))}
                 </View>
               ) : null}
-            </Pressable>
+            </DropDayCell>
           );
         })}
       </View>
@@ -295,7 +367,7 @@ export function TaskMonthCalendar({
                   </Text>
                   {group.hits.map((hit) => (
                     renderItem ? (
-                      <View key={`${hit.item.id}:${hit.dueIso}`}>{renderItem(hit.item)}</View>
+                      <View key={`${hit.item.id}:${hit.dueIso}`}>{renderItem(hit.item, group.ymd)}</View>
                     ) : (
                     <DayTaskRow
                       key={`${hit.item.id}:${hit.dueIso}`}
@@ -324,7 +396,7 @@ export function TaskMonthCalendar({
             ) : (
               selectedTasks.map(({ item, dueIso }) =>
                 renderItem ? (
-                  <View key={`${item.id}:${dueIso}`}>{renderItem(item)}</View>
+                  <View key={`${item.id}:${dueIso}`}>{renderItem(item, selectedYmd)}</View>
                 ) : (
                 <DayTaskRow
                   key={`${item.id}:${dueIso}`}
@@ -340,9 +412,19 @@ export function TaskMonthCalendar({
       </View>
     </ScrollView>
   );
-}
+});
 
 const styles = StyleSheet.create({
+  dayDropHover: {
+    backgroundColor: "#dcfce7",
+    borderWidth: 2,
+    borderColor: "#16a34a",
+  },
+  navDropHover: {
+    backgroundColor: "#dcfce7",
+    borderWidth: 2,
+    borderColor: "#16a34a",
+  },
   root: { flex: 1 },
   content: { padding: 10, gap: 10, paddingBottom: 40 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },

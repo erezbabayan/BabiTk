@@ -355,6 +355,7 @@ function useBoardItemsLegacy(enabled: boolean, userId?: string) {
       toggleActionable: async () => {},
       moveToColumn: async () => {},
       placeItem: async () => {},
+      updateItem: async () => {},
       updateTags: async () => {},
       togglePriority: async () => {},
       toggleChecklist: async () => {},
@@ -568,6 +569,8 @@ function useBoardItemsLegacy(enabled: boolean, userId?: string) {
         if (changed) await refresh();
       }
     },
+    /** Generic patch (drag undo / calendar reschedule); same optimistic path as other edits. */
+    updateItem: (item: MindtaskerItem, patch: Partial<MindtaskerItem>) => patchItem(item, patch),
     updateTags: (item: MindtaskerItem, tags: string[]) =>
       patchItem(item, { tags, last_interacted_at: new Date().toISOString() }),
     togglePriority: (item: MindtaskerItem, priority: boolean) =>

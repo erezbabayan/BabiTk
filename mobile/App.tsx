@@ -55,7 +55,8 @@ import { parseWidgetLink } from "./src/widget/widget-model";
 import { clearWidgetBoards, syncWidgetBoards } from "./src/widget/widget-sync";
 import { useBoardSelection } from "./src/hooks/useBoardSelection";
 import { AppTopBar } from "./src/components/AppTopBar";
-import { TaskMonthCalendar } from "./src/components/TaskMonthCalendar";
+import { TaskMonthCalendar, type TaskMonthCalendarHandle } from "./src/components/TaskMonthCalendar";
+import { BoardDragProvider, BoardTabDrop, useBoardDragOptional } from "./src/components/BoardDrag";
 import {
   calendarChipFocusYmd,
   firstCalendarMatchYmd,
@@ -101,7 +102,7 @@ import { isSyncEnabled } from "./src/lib/sync-client";
 import { resyncAllItemsToConvex } from "./src/lib/convex-mirror";
 import { useDemoHybridSync } from "./src/lib/data-backend";
 import { useBoardItems } from "./src/hooks/useBoardItems";
-import { mergeTaskArchiveItems } from "./src/lib/item-columns";
+import { mergeTaskArchiveItems, type DashboardColumn } from "./src/lib/item-columns";
 import { useTaskLists } from "./src/hooks/useTaskLists";
 import { BOARD_TAB_FONT, BOARD_TITLE_FONT } from "./src/lib/board-font";
 import { BOARD_SQUARE_GAP_PX, BOARD_SQUARE_HALF_GAP_PX, BOARD_SQUARE_RADIUS_PX, BOARD_SQUARE_TILE_HEIGHT_PX, BOARD_CHROME_INSET_PX } from "./src/lib/board-item-layout";
@@ -122,6 +123,26 @@ function boardSelectScope(tab: Tab, listView: ListView): BoardSelectScope {
   return "today-active";
 }
 
+const dragBridge: {
+  current: {
+    openSheet: (item: MindtaskerItem) => void;
+    moveToColumn: (item: MindtaskerItem, column: DashboardColumn) => unknown;
+    patchItem: (item: MindtaskerItem, patch: Partial<MindtaskerItem>) => unknown;
+    lookupItem: (id: string) => MindtaskerItem | undefined;
+    navHover: (delta: -1 | 1) => void;
+    calendarDropped: (ymd: string) => void;
+  };
+} = {
+  current: {
+    openSheet: () => {},
+    moveToColumn: () => {},
+    patchItem: () => {},
+    lookupItem: () => undefined,
+    navHover: () => {},
+    calendarDropped: () => {},
+  },
+};
+
 function MainApp({
   onSignOut,
   userId,
@@ -135,12 +156,21 @@ function MainApp({
 }) {
   return (
     <UserTagsProvider userId={userId} userEmail={userEmail ?? undefined}>
+      <BoardDragProvider
+        onOpenMoveSheet={(item) => dragBridge.current.openSheet(item)}
+        onMoveToColumn={(item, column) => dragBridge.current.moveToColumn(item, column)}
+        onPatchItem={(item, patch) => dragBridge.current.patchItem(item, patch)}
+        lookupItem={(id) => dragBridge.current.lookupItem(id)}
+        onNavHover={(delta) => dragBridge.current.navHover(delta)}
+        onCalendarDropped={(ymd) => dragBridge.current.calendarDropped(ymd)}
+      >
       <MainAppInner
         onSignOut={onSignOut}
         userId={userId}
         userEmail={userEmail}
         userMetadata={userMetadata}
       />
+      </BoardDragProvider>
     </UserTagsProvider>
   );
 }
@@ -739,7 +769,15 @@ function MainAppInner({
   const isSquaresView = boardItemView === "squares";
 
   const renderBoardItem = useCallback(
-    ({ item, calendarCell = false }: { item: MindtaskerItem; calendarCell?: boolean }) => {
+    ({
+      item,
+      calendarCell = false,
+      occurrenceYmd = null,
+    }: {
+      item: MindtaskerItem;
+      calendarCell?: boolean;
+      occurrenceYmd?: string | null;
+    }) => {
       const swipe = buildMobileSwipeActions(tab, listView, item, board, () =>
         handleDelete(item),
       );
@@ -765,6 +803,9 @@ function MainAppInner({
           onLongPressMove={
             listView === "active" ? () => setMoveItem(item) : undefined
           }
+          dragEnabled={listView === "active"}
+          dragCalendar={calendarCell}
+          dragOccurrenceYmd={calendarCell ? occurrenceYmd : null}
           onViewSource={() =>
             setSourceItem((prev) => (prev?.id === item.id ? null : item))
           }
@@ -812,9 +853,22 @@ function MainAppInner({
   );
 
   const renderCalendarItem = useCallback(
-    (item: MindtaskerItem) => renderBoardItem({ item, calendarCell: true }),
+    (item: MindtaskerItem, occurrenceYmd: string) =>
+      renderBoardItem({ item, calendarCell: true, occurrenceYmd }),
     [renderBoardItem],
   );
+
+  const drag = useBoardDragOptional();
+  const dragActive = Boolean(drag?.dragActive);
+  const calendarRef = useRef<TaskMonthCalendarHandle>(null);
+  dragBridge.current = {
+    openSheet: (item) => setMoveItem(item),
+    moveToColumn: (item, column) => board.moveToColumn(item, column),
+    patchItem: (item, patch) => board.updateItem(item, patch),
+    lookupItem: (id) => board.items.find((entry) => entry.id === id),
+    navHover: (delta) => calendarRef.current?.goMonth(delta),
+    calendarDropped: (ymd) => calendarRef.current?.showDay(ymd),
+  };
 
   const boardListExtraData = useMemo(
     () => ({
@@ -825,8 +879,9 @@ function MainAppInner({
       userTagCount: userTags.length,
       selecting,
       selectedCount: selectedIds.size,
+      dragActiveId: drag?.activeItemId ?? null,
     }),
-    [boardItemView, listView, tagDraft, tagPickerItem?.id, userTags.length, selecting, selectedIds.size],
+    [boardItemView, listView, tagDraft, tagPickerItem?.id, userTags.length, selecting, selectedIds.size, drag?.activeItemId],
   );
 
   return (
@@ -885,7 +940,8 @@ function MainAppInner({
       </View>
 
       <View style={styles.tabs}>
-        <TouchableOpacity
+        <BoardTabDrop
+          column="inbox"
           style={[styles.tab, styles.tabInbox, tab === "inbox" && styles.tabInboxActive]}
           onPress={() => setTab("inbox")}
         >
@@ -895,8 +951,9 @@ function MainAppInner({
           >
             {withItemCount(BOARD_TAB_LABELS.inbox, board.inbox.length)}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </BoardTabDrop>
+        <BoardTabDrop
+          column="today"
           style={[styles.tab, styles.tabToday, tab === "today" && styles.tabTodayActive]}
           onPress={() => setTab("today")}
         >
@@ -906,8 +963,9 @@ function MainAppInner({
           >
             {withItemCount(BOARD_TAB_LABELS.today, board.todayTasks.length)}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </BoardTabDrop>
+        <BoardTabDrop
+          column="notes"
           style={[styles.tab, styles.tabNotes, tab === "notes" && styles.tabNotesActive]}
           onPress={() => setTab("notes")}
         >
@@ -917,7 +975,7 @@ function MainAppInner({
           >
             {withItemCount(BOARD_TAB_LABELS.notes, board.notes.length)}
           </Text>
-        </TouchableOpacity>
+        </BoardTabDrop>
       </View>
 
       <View
@@ -1088,6 +1146,7 @@ function MainAppInner({
 
       {showCalendarView ? (
         <TaskMonthCalendar
+          ref={calendarRef}
           items={calendarBoardItems}
           focusYmd={calendarFocusYmd}
           searchQuery={todaySearch.activeQuery}
@@ -1112,6 +1171,7 @@ function MainAppInner({
         maxToRenderPerBatch={10}
         windowSize={7}
         removeClippedSubviews={false}
+        scrollEnabled={!dragActive}
         refreshControl={
           <RefreshControl
             refreshing={board.isSyncing}
