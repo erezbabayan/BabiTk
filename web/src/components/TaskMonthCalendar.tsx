@@ -30,6 +30,7 @@ import {
   calendarSwipeMonthDelta,
   calendarSearchHitsFromItems,
   groupCalendarSearchHitsByDay,
+  calendarItemDueIso,
   groupCalendarTasksByDay,
   hebrewMonthTitle,
   isCalendarRecurringItem,
@@ -39,6 +40,12 @@ import {
 } from "../lib/task-calendar";
 import type { MindtaskerItem } from "../types";
 import { SwipeableItemCard } from "./SwipeableItemCard";
+import { useCalendarDateDrag } from "../hooks/useCalendarDateDrag";
+import {
+  calendarDropPreviewText,
+  calendarNavDelta,
+  jerusalemClock,
+} from "../lib/calendar-date-drag";
 
 interface TaskMonthCalendarProps {
   items: MindtaskerItem[];
@@ -51,6 +58,17 @@ interface TaskMonthCalendarProps {
   onDelete?: (item: MindtaskerItem) => void;
   compact?: boolean;
   swipeDisabled?: boolean;
+  /**
+   * Long-press drag of a task row onto a day cell (desktop + touch web).
+   * Called only for a drop on a different day; the parent saves + offers undo.
+   */
+  onRescheduleItem?: (
+    item: MindtaskerItem,
+    occurrenceYmd: string,
+    targetYmd: string,
+  ) => void;
+  /** Enables the long-press drag (off in selection mode). */
+  dragEnabled?: boolean;
 }
 
 function useHebrewCalendarEnabled(): [boolean, (next: boolean) => void] {
@@ -104,6 +122,9 @@ function CalendarDayTaskRow({
   onArchive,
   onDelete,
   swipeDisabled,
+  dragSource = false,
+  swipePaused = false,
+  onDragPointerDown,
 }: {
   item: MindtaskerItem;
   dueIso: string;
@@ -113,6 +134,10 @@ function CalendarDayTaskRow({
   onArchive?: (item: MindtaskerItem) => void;
   onDelete?: (item: MindtaskerItem) => void;
   swipeDisabled?: boolean;
+  dragSource?: boolean;
+  /** Drag in progress: keep the same row element but ignore swipes. */
+  swipePaused?: boolean;
+  onDragPointerDown?: (event: PointerEvent<HTMLElement>) => void;
 }) {
   const swipe =
     onArchive && onDelete && !swipeDisabled
@@ -151,6 +176,8 @@ function CalendarDayTaskRow({
         id={rowId}
         data-babitk-calendar-task={item.id}
         data-babitk-calendar-recurring={recurring ? "true" : undefined}
+        data-babitk-calendar-drag-source={dragSource ? "true" : undefined}
+        onPointerDown={onDragPointerDown}
         onClick={() => onSelectItem?.(item)}
         className={rowClass}
         style={rowStyle}
@@ -162,6 +189,7 @@ function CalendarDayTaskRow({
   return (
     <SwipeableItemCard
       compact
+      disabled={swipePaused}
       leftAction={swipe.left}
       rightAction={swipe.right}
     >
@@ -169,6 +197,8 @@ function CalendarDayTaskRow({
         id={rowId}
         data-babitk-calendar-task={item.id}
         data-babitk-calendar-recurring={recurring ? "true" : undefined}
+        data-babitk-calendar-drag-source={dragSource ? "true" : undefined}
+        onPointerDown={onDragPointerDown}
         onClick={() => onSelectItem?.(item)}
         onKeyDown={(event) => {
           if (event.key !== "Enter" && event.key !== " ") return;
@@ -195,12 +225,30 @@ export function TaskMonthCalendar({
   onDelete,
   compact = false,
   swipeDisabled = false,
+  onRescheduleItem,
+  dragEnabled = false,
 }: TaskMonthCalendarProps) {
   const todayYmd = taskCalendarDayKey(new Date()) ?? "";
   const [hebrewOn, setHebrewOn] = useHebrewCalendarEnabled();
   const searching = listAllMatches || searchQuery.trim().length > 0;
   const [{ year, month }, setCursor] = useState(initialMonth);
   const [selectedYmd, setSelectedYmd] = useState(todayYmd);
+  const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  const drag = useCalendarDateDrag({
+    enabled: dragEnabled && Boolean(onRescheduleItem),
+    onNavHover: (nav) => goMonthRef.current(calendarNavDelta(nav)),
+    onDrop: (itemId, occurrenceYmd, targetYmd) => {
+      if (!targetYmd || targetYmd === occurrenceYmd) return;
+      const item = itemsById.get(itemId);
+      if (!item || !onRescheduleItem) return;
+      onRescheduleItem(item, occurrenceYmd, targetYmd);
+      // Show the target day so the moved task is visible right away.
+      const next = calendarMonthFromYmd(targetYmd);
+      if (next) setCursor(next);
+      setSelectedYmd(targetYmd);
+    },
+  });
+  const goMonthRef = useRef<(delta: number) => void>(() => {});
 
   useEffect(() => {
     if (!focusYmd) return;
@@ -263,6 +311,7 @@ export function TaskMonthCalendar({
     },
     [byDay, month, year],
   );
+  goMonthRef.current = goMonth;
 
   const swipe = useRef({
     active: false,
@@ -273,12 +322,12 @@ export function TaskMonthCalendar({
   const suppressClick = useRef(false);
 
   function onSwipePointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || drag.dragging) return;
     swipe.current = { active: true, locked: null, x: event.clientX, y: event.clientY };
   }
 
   function onSwipePointerMove(event: PointerEvent<HTMLDivElement>) {
-    if (!swipe.current.active) return;
+    if (!swipe.current.active || drag.dragging) return;
     const dx = event.clientX - swipe.current.x;
     const dy = event.clientY - swipe.current.y;
     if (swipe.current.locked === null) {
@@ -321,6 +370,7 @@ export function TaskMonthCalendar({
       className={`space-y-3 text-sm ${compact ? "" : "min-h-0 flex-1 overflow-y-auto"}`}
       dir="rtl"
       data-babitk-calendar="month"
+      data-babitk-calendar-dragging={drag.dragging ? "true" : undefined}
       data-babitk-calendar-focus={selectedYmd || undefined}
       data-babitk-calendar-search={
         searching ? searchQuery.trim() || "match" : undefined
@@ -333,6 +383,7 @@ export function TaskMonthCalendar({
           onClick={() => goMonth(-1)}
           aria-label="חודש קודם"
           data-babitk-calendar-nav="prev"
+          data-babitk-calendar-nav-hover={drag.hoverNav === "prev" ? "true" : undefined}
         >
           ‹
         </button>
@@ -368,6 +419,7 @@ export function TaskMonthCalendar({
           onClick={() => goMonth(1)}
           aria-label="חודש הבא"
           data-babitk-calendar-nav="next"
+          data-babitk-calendar-nav-hover={drag.hoverNav === "next" ? "true" : undefined}
         >
           ›
         </button>
@@ -426,8 +478,13 @@ export function TaskMonthCalendar({
                 cell.inMonth ? "text-slate-800" : "text-slate-300"
               } ${selected ? "bg-blue-50 ring-1 ring-inset ring-blue-400" : ""} ${
                 today && !selected ? "font-bold text-blue-700" : ""
+              } ${
+                drag.hoverYmd === cell.ymd
+                  ? "!bg-green-100 shadow-[inset_0_0_0_3px_#16a34a]"
+                  : ""
               }`}
               aria-pressed={selected}
+              data-babitk-calendar-drop-hover={drag.hoverYmd === cell.ymd ? "true" : undefined}
               aria-label={`${cell.day}${hebrewTip ? `, ${hebrewTip}` : ""}${count ? `, ${count} משימות` : ""}`}
             >
               <span className="block px-0.5 leading-none">{cell.day}</span>
@@ -511,6 +568,13 @@ export function TaskMonthCalendar({
                       onArchive={onArchive}
                       onDelete={onDelete}
                       swipeDisabled={swipeDisabled}
+                      swipePaused={drag.dragging}
+                      dragSource={drag.activeId === hit.item.id}
+                      onDragPointerDown={
+                        dragEnabled && onRescheduleItem
+                          ? (event) => drag.onPointerDown(hit.item.id, hit.ymd, event)
+                          : undefined
+                      }
                     />
                   ))}
                 </div>
@@ -534,12 +598,53 @@ export function TaskMonthCalendar({
                   onArchive={onArchive}
                   onDelete={onDelete}
                   swipeDisabled={swipeDisabled}
+                  swipePaused={drag.dragging}
+                  dragSource={drag.activeId === item.id}
+                  onDragPointerDown={
+                    dragEnabled && onRescheduleItem
+                      ? (event) => drag.onPointerDown(item.id, selectedYmd, event)
+                      : undefined
+                  }
                 />
               ))
             )}
           </>
         )}
       </div>
+      {drag.ghost ? (() => {
+        const ghostItem = itemsById.get(drag.ghost.itemId);
+        const hoverYmd = drag.hoverYmd;
+        const clock = ghostItem ? jerusalemClock(calendarItemDueIso(ghostItem) ?? "") : null;
+        // 00:00 is how date-only tasks are stored, so the badge shows the date alone.
+        const time = clock && clock !== "00:00" ? clock : null;
+        return (
+          <div
+            className="pointer-events-none fixed z-[90] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-2xl"
+            dir="rtl"
+            data-babitk-calendar-drag-ghost="true"
+            style={{
+              left: drag.ghost.x + 12,
+              top: drag.ghost.y + 12,
+              maxWidth: Math.min(drag.ghost.width, 300),
+              transform: "rotate(-2deg)",
+              opacity: 0.96,
+            }}
+          >
+            <p className="truncate font-semibold text-slate-800">
+              {ghostItem?.title.trim() || "משימה"}
+            </p>
+            {hoverYmd ? (
+              <span className="mt-1 inline-block rounded-full bg-green-600 px-2 py-0.5 text-xs font-semibold text-white">
+                {calendarDropPreviewText(hoverYmd, time)}
+              </span>
+            ) : drag.hoverNav ? (
+              <span className="mt-1 inline-block rounded-full bg-slate-600 px-2 py-0.5 text-xs font-semibold text-white">
+                {drag.hoverNav === "prev" ? "חודש קודם…" : "חודש הבא…"}
+              </span>
+            ) : null}
+          </div>
+        );
+      })() : null}
     </div>
   );
 }
