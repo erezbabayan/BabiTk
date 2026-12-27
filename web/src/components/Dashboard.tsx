@@ -63,6 +63,15 @@ import {
   type ItemMoveSnapshot,
 } from "../lib/long-press-drag";
 import { useLongPressBoardDrag } from "../hooks/useLongPressBoardDrag";
+import {
+  CALENDAR_RESCHEDULE_UNDO_MS,
+  buildCalendarUndoPatch,
+  calendarRescheduleToastText,
+  planCalendarReschedule,
+  snapshotCalendarReschedule,
+  type CalendarRescheduleSnapshot,
+} from "../lib/calendar-date-drag";
+import { buildManualReminderPatch } from "../lib/resolve-item-reminder";
 import { useIsDesktopBoard } from "../hooks/useMediaQuery";
 import { useBoardItemViewOptional } from "../providers/BoardItemViewProvider";
 import { resolveTaskBoardView } from "../lib/board-item-view";
@@ -653,6 +662,53 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
       await updateItem(pending.snapshot.id, buildUndoMovePatch(pending.snapshot));
     } catch (error) {
       logItemActionError("undoBoardMove failed", error);
+    }
+  }
+
+  // Calendar view: long-press drag a task onto a day cell to reschedule.
+  const [calendarUndo, setCalendarUndo] = useState<{
+    snapshot: CalendarRescheduleSnapshot;
+    targetYmd: string;
+    recurring: boolean;
+  } | null>(null);
+  const calendarUndoRef = useRef(calendarUndo);
+  calendarUndoRef.current = calendarUndo;
+
+  useEffect(() => {
+    if (!calendarUndo) return;
+    const timer = window.setTimeout(() => setCalendarUndo(null), CALENDAR_RESCHEDULE_UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [calendarUndo]);
+
+  async function rescheduleFromCalendar(
+    item: MindtaskerItem,
+    occurrenceYmd: string,
+    targetYmd: string,
+  ) {
+    const plan = planCalendarReschedule(item, occurrenceYmd, targetYmd);
+    if (plan.kind !== "move") return;
+    const snapshot = snapshotCalendarReschedule(item);
+    try {
+      const reminder = buildManualReminderPatch(item, plan.dueIso);
+      await updateItem(item.id, {
+        ...reminder,
+        last_interacted_at: new Date().toISOString(),
+      });
+      setMoveUndo(null);
+      setCalendarUndo({ snapshot, targetYmd: plan.targetYmd, recurring: plan.recurring });
+    } catch (error) {
+      logItemActionError("rescheduleFromCalendar failed", error);
+    }
+  }
+
+  async function undoCalendarReschedule() {
+    const pending = calendarUndoRef.current;
+    if (!pending) return;
+    setCalendarUndo(null);
+    try {
+      await updateItem(pending.snapshot.id, buildCalendarUndoPatch(pending.snapshot));
+    } catch (error) {
+      logItemActionError("undoCalendarReschedule failed", error);
     }
   }
 
@@ -1422,6 +1478,10 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
                     onArchive={(item) => void archiveItem(item)}
                     onDelete={confirmDelete}
                     swipeDisabled={isSelecting("today-active")}
+                    dragEnabled={!selectScope}
+                    onRescheduleItem={(item, occurrenceYmd, targetYmd) =>
+                      void rescheduleFromCalendar(item, occurrenceYmd, targetYmd)
+                    }
                   />
                 </div>
               ) : (
@@ -1768,6 +1828,29 @@ export function Dashboard({ userId, refreshTick = 0, homeResetTick = 0 }: Dashbo
           </div>
         );
       })() : null}
+
+      {calendarUndo ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex justify-center px-3">
+          <div
+            className="pointer-events-auto flex max-w-sm items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-lg"
+            dir="rtl"
+            role="status"
+            data-babitk-calendar-undo="true"
+          >
+            <p className="text-slate-800">
+              {calendarRescheduleToastText(calendarUndo.targetYmd, calendarUndo.recurring)}:{" "}
+              <strong>{calendarUndo.snapshot.title}</strong>
+            </p>
+            <button
+              type="button"
+              className="shrink-0 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+              onClick={() => void undoCalendarReschedule()}
+            >
+              ביטול
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {moveUndo ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex justify-center px-3">

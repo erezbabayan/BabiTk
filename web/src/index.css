@@ -1207,3 +1207,15 @@ body {
 [data-long-press-drag-source="true"] {
   opacity: 0.4;
 }
+
+/* Calendar long-press drag: dim the picked-up task row; mark hovered month nav. */
+[data-babitk-calendar-drag-source="true"] {
+  opacity: 0.4;
+}
+[data-babitk-calendar-nav-hover="true"] {
+  outline: 2px solid #16a34a;
+  background-color: #dcfce7;
+}
+[data-babitk-calendar-dragging="true"] {
+  cursor: grabbing;
+}
